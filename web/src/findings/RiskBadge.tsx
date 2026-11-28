@@ -5,8 +5,8 @@ import { cn } from '@/lib/utils';
 
 export function RiskBadge({ risk, className }: { risk: string | null; className?: string }) {
   return (
-    <Badge variant="outline" className={cn('capitalize', TONE_BADGE[riskTone(risk)], className)}>
-      {risk ? `${risk} risk` : 'risk unknown'}
+    <Badge variant="outline" className={cn(TONE_BADGE[riskTone(risk)], className)}>
+      {risk ? `${risk[0].toUpperCase()}${risk.slice(1)} risk` : 'Risk unknown'}
     </Badge>
   );
 }

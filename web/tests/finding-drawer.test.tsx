@@ -19,7 +19,7 @@ test('a current recommendation shows risk, headline, action, relied-on and reaso
   mockApi(routes);
   open(makeFinding({ latest_analysis: makeAnalysis({ cited_entries: '[3,8]' }) }));
   const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).getByText('medium risk')).toBeInTheDocument();
+  expect(within(dialog).getByText('Medium risk')).toBeInTheDocument();
   expect(within(dialog).getByRole('heading', { name: 'Outbound scan from a LAN host' })).toBeInTheDocument();
   expect(within(dialog).getByText('Recommended action')).toBeInTheDocument();
   expect(within(dialog).getByRole('link', { name: 'Plex on tranquility' })).toHaveAttribute('href', '/playbook#entry-3');

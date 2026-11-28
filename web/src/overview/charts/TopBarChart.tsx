@@ -37,7 +37,7 @@ export function TopBarChart({
             width={128}
             tickLine={false}
             axisLine={false}
-            className="font-mono"
+            tick={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}
             tickFormatter={(v: string) => truncateLabel(String(v), 18)}
           />
           <ChartTooltip content={<ChartTooltipContent />} />

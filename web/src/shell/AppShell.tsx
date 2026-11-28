@@ -6,7 +6,8 @@ import { AppSidebar } from './AppSidebar';
 export function AppShell({ onSignOut }: { onSignOut: () => void }) {
   return (
     <RefreshProvider>
-      <SidebarProvider>
+      {/* Collapsed to icons by default on laptop-and-smaller widths. */}
+      <SidebarProvider defaultOpen={typeof window === 'undefined' || window.innerWidth >= 1024}>
         <AppSidebar onSignOut={onSignOut} />
         <SidebarInset>
           <Outlet />
