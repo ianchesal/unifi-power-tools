@@ -293,6 +293,10 @@ deliberately *not* the `eventsFor*` fetchers (`LIMIT 20`, sized for LLM prompt
 context) — a burst of more than 20 events could otherwise let the most recent
 20 silently stand in for "every event."
 
+`admin_login` runs for both entity types: for a `source_ip` finding over every
+event from that IP (`auditCandidateEvents`), and for an `audit|NNN` signature
+finding over every event with that signature (`auditSignatureCandidateEvents`).
+
 `matchRules(deps, finding, sinceIso, untilIso?, allowedRules?)` in
 `matchRules.ts` is the query-only evaluator: first match wins, never writes,
 returns `{ rule, verdict }` or null. Callers decide what a match means: the

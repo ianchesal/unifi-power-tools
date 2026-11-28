@@ -1,5 +1,6 @@
 import {
   auditCandidateEvents,
+  auditSignatureCandidateEvents,
   signatureEventCounts,
   sourceIpEventCounts,
 } from '../db/eventQueries.js';
@@ -141,6 +142,28 @@ export function matchRules(
     if (allowed('ignored_signature') && isIgnoredSignature(category, signature)) {
       verdict = tryIgnoredSignatureRule();
       rule = 'ignored_signature';
+    }
+
+    // An audit-log signature finding (e.g. `audit|544`, "Network Accessed")
+    // closes on the same trusted-admin check as a source-IP finding: every
+    // event with this signature in the window must be a login by a name in
+    // TRUSTED_ADMIN_NAMES. Without this, no rule could ever close one, since
+    // 'audit' is deliberately kept out of LOW_SIGNAL_SYSTEM_CATEGORIES.
+    if (
+      !verdict &&
+      allowed('admin_login') &&
+      category === 'audit' &&
+      deps.trustedAdminNames.length > 0
+    ) {
+      const auditEvents = auditSignatureCandidateEvents(
+        deps.eventsDb,
+        category,
+        signature,
+        sinceIso,
+        untilIso
+      );
+      verdict = tryAdminAuditLoginRule(auditEvents, deps.trustedAdminNames);
+      if (verdict) rule = 'admin_login';
     }
 
     if (

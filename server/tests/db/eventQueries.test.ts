@@ -4,6 +4,7 @@ import type { EventsDb } from '../../src/db/eventsDb.js';
 import {
   allClientMacs,
   auditCandidateEvents,
+  auditSignatureCandidateEvents,
   clientDayCounts,
   clientMacsSince,
   countUnblockedIpsAlerts,
@@ -148,6 +149,42 @@ describe('auditCandidateEvents', () => {
       { received_at: '2026-09-05T01:00:00Z', category: 'audit', source_ip: '1.2.3.4', message: 'Ian C. accessed UniFi Network using the web. Source IP: 1.2.3.4' },
     ]);
     const events = auditCandidateEvents(db, '1.2.3.4', '2026-08-31T00:00:00Z', '2026-09-01T00:00:00Z');
+    expect(events).toHaveLength(1);
+  });
+});
+
+describe('auditSignatureCandidateEvents', () => {
+  const msg = 'Ian C. accessed UniFi Network using the web. Source IP: 1.2.3.4';
+
+  it('returns every event for the category+signature in the window, unbounded', () => {
+    const db = seededEventsDb([
+      ...Array.from({ length: 25 }, (_, i) => ({
+        received_at: `2026-08-31T${String(i % 24).padStart(2, '0')}:00:00Z`,
+        category: 'audit',
+        signature: '544',
+        source_ip: `1.2.3.${i}`,
+        message: msg,
+      })),
+      { received_at: '2026-08-31T01:00:00Z', category: 'audit', signature: '546', message: msg },
+      { received_at: '2026-08-31T01:00:00Z', category: 'system', signature: '544', message: msg },
+    ]);
+    const events = auditSignatureCandidateEvents(db, 'audit', '544', '2026-08-31T00:00:00Z');
+    expect(events).toHaveLength(25);
+    expect(events.every((e) => e.category === 'audit')).toBe(true);
+  });
+
+  it('respects an optional untilIso upper bound', () => {
+    const db = seededEventsDb([
+      { received_at: '2026-08-31T01:00:00Z', category: 'audit', signature: '544', message: msg },
+      { received_at: '2026-09-05T01:00:00Z', category: 'audit', signature: '544', message: msg },
+    ]);
+    const events = auditSignatureCandidateEvents(
+      db,
+      'audit',
+      '544',
+      '2026-08-31T00:00:00Z',
+      '2026-09-01T00:00:00Z'
+    );
     expect(events).toHaveLength(1);
   });
 });

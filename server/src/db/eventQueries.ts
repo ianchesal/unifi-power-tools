@@ -217,6 +217,28 @@ export function auditCandidateEvents(
     .all(sourceIp, sinceIso) as unknown as { category: string; message: string | null }[];
 }
 
+// The signature-entity counterpart of auditCandidateEvents: unbounded
+// category+message rows for one (category, signature) pair in the window, so
+// the admin-audit-login rule can close an `audit|NNN` signature finding with
+// the same every-event completeness bar.
+export function auditSignatureCandidateEvents(
+  db: EventsDb,
+  category: string,
+  signature: string,
+  sinceIso: string,
+  untilIso?: string
+): { category: string; message: string | null }[] {
+  const upper = untilIso ? ' AND received_at < ?' : '';
+  const params = untilIso
+    ? [category, signature, sinceIso, untilIso]
+    : [category, signature, sinceIso];
+  return db.conn
+    .prepare(
+      `SELECT category, message FROM events WHERE category = ? AND signature = ? AND received_at >= ?${upper}`
+    )
+    .all(...params) as unknown as { category: string; message: string | null }[];
+}
+
 // Entity-scoped WHERE fragment for the IP and signature entity types. Client
 // entities never come through here: their predicate references client columns,
 // so it lives in the client-only section below.
