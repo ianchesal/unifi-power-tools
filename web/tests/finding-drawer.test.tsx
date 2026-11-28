@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { FindingDrawer } from '@/findings/FindingDrawer';
 import type { Finding } from '@/types';
 import { mockApi } from './fixtures/api';
@@ -88,7 +89,7 @@ test('a failed action toasts the server message and reloads the list', async () 
   const { onChanged } = open(makeFinding());
   await userEvent.click(await screen.findByRole('button', { name: 'Handled' }));
   await userEvent.click(screen.getByRole('button', { name: 'Confirm' }));
-  expect(await screen.findByText('already closed')).toBeInTheDocument();
+  expect(await screen.findByText('Finding #1: already closed')).toBeInTheDocument();
   expect(onChanged).toHaveBeenCalled();
 });
 
@@ -110,4 +111,32 @@ test('raw events and history load in their tabs', async () => {
   await userEvent.click(screen.getByRole('tab', { name: 'Raw events' }));
   expect(await screen.findByText('192.0.2.10 → 198.51.100.1')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /Reference/ })).toHaveAttribute('href', 'https://example.test/r');
+});
+
+test('final-I3: a triaging finding with a pending recheck says so in the drawer', async () => {
+  mockApi({ ...routes, '/api/analysis-requests': [{ finding_id: 1, is_recheck: 1 }] });
+  open(makeFinding({ status: 'triaging', latest_analysis: null }));
+  expect(await within(await screen.findByRole('dialog')).findByText('Recheck')).toBeInTheDocument();
+});
+
+test('final-M1: switching to a finding that must be looked up never shows the previous one', async () => {
+  mockApi({ ...routes, '/api/findings': () => new Promise(() => {}) });
+  const first = makeFinding({ id: 12, entity_key: 'first-finding' });
+  function Harness() {
+    const [id, setId] = useState(12);
+    return (
+      <>
+        <button type="button" onClick={() => setId(87)}>
+          switch
+        </button>
+        <FindingDrawer id={id} rows={[first]} entryTitles={titles} onClose={vi.fn()} onChanged={vi.fn()} />
+      </>
+    );
+  }
+  renderPage(<Harness />);
+  await screen.findAllByText('first-finding');
+  // The sheet is modal; click the trigger outside it directly.
+  (screen.getByText('switch', { selector: 'button' }) as HTMLButtonElement).click();
+  await waitFor(() => expect(screen.queryAllByText('first-finding')).toHaveLength(0));
+  expect(screen.queryByRole('button', { name: 'Handled' })).toBeNull();
 });

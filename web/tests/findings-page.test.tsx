@@ -77,9 +77,10 @@ test('triaging rows carry a recheck badge; reopened rows say so', async () => {
   });
   renderFindings('/findings?tab=triaging');
   const recheckRow = (await screen.findByText('recheck-me')).closest('tr') as HTMLElement;
-  await waitFor(() => expect(within(recheckRow).getByText('Recheck')).toBeInTheDocument());
+  // Badges render in the Status column and, for narrow screens, under the entity.
+  await waitFor(() => expect(within(recheckRow).getAllByText('Recheck').length).toBeGreaterThan(0));
   const reopenedRow = screen.getByText('came-back').closest('tr') as HTMLElement;
-  expect(within(reopenedRow).getByText('Back after you closed it')).toBeInTheDocument();
+  expect(within(reopenedRow).getAllByText('Back after you closed it').length).toBeGreaterThan(0);
 });
 
 test('clicking a row opens that finding, keeping the filters', async () => {
@@ -106,4 +107,36 @@ test('a /findings/:id URL opens the drawer; closing it keeps the filters', async
   expect(within(dialog).getByText('Finding #9 · attention')).toBeInTheDocument();
   await userEvent.keyboard('{Escape}');
   await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/findings\?tab=attention&q=192$/));
+});
+
+test('final-I1: after an action on a looked-up finding, the drawer shows its new state', async () => {
+  let status: 'closed' | 'triaging' = 'closed';
+  const f42 = () => makeFinding({ id: 42, entity_key: 'looked-up', status, closed_by: status === 'closed' ? 'ai' : null });
+  mockApi({
+    ...SHELL_ROUTES,
+    '/api/findings': (_b: unknown, url: URL) =>
+      url.searchParams.has('limit') ? page([]) : url.searchParams.get('view') === status ? [f42()] : [],
+    '/api/findings/42/history': [],
+    'POST /api/findings/42/reanalyze': () => {
+      status = 'triaging';
+      return { ok: true };
+    },
+  });
+  renderFindings('/findings/42');
+  const dialog = await screen.findByRole('dialog');
+  expect(await within(dialog).findByText('Finding #42 · closed')).toBeInTheDocument();
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Re-analyze' }));
+  expect(await within(dialog).findByText('Finding #42 · triaging')).toBeInTheDocument();
+  expect(within(dialog).queryByRole('button', { name: 'Re-analyze' })).toBeNull();
+});
+
+test('final-M5: a triaging row does not show its old risk as current', async () => {
+  mockApi({
+    ...SHELL_ROUTES,
+    '/api/findings': page([makeFinding({ id: 3, status: 'triaging', entity_key: 'requeued' })]),
+    '/api/analysis-requests': [],
+  });
+  renderFindings('/findings?tab=triaging');
+  const row = (await screen.findByText('requeued')).closest('tr') as HTMLElement;
+  expect(within(row).queryByText(/risk/i)).toBeNull();
 });

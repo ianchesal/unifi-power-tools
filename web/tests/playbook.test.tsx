@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Route, Routes } from 'react-router';
+import { Link, Route, Routes } from 'react-router';
 import { PlaybookPage } from '@/pages/PlaybookPage';
 import type { PlaybookEntry, PlaybookProposal } from '@/types';
 import { mockApi } from './fixtures/api';
@@ -154,4 +154,28 @@ test('evidence findings link to the finding drawer', async () => {
     proposal({ evidence_findings: [{ id: 5, entity_type: 'source_ip', entity_key: '192.0.2.5', status: 'closed' }] }),
   ]);
   expect(await screen.findByRole('link', { name: /192\.0\.2\.5/ })).toHaveAttribute('href', '/findings/5');
+});
+
+test('final-I2: after arriving on an entry link, the other tabs still work', async () => {
+  renderPlaybook('/playbook#entry-1', [proposal({})]);
+  expect(await screen.findByRole('tab', { name: /Entries/, selected: true })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('tab', { name: /Proposals/ }));
+  expect(await screen.findByRole('tab', { name: /Proposals/, selected: true })).toBeInTheDocument();
+});
+
+test('final-I2: a second entry link while on the page switches to it', async () => {
+  mockApi({ '/api/playbook': { entries: ENTRIES, registry: {} }, '/api/playbook/proposals': [proposal({})] });
+  renderPage(
+    <>
+      <Link to="/playbook#entry-9">go to 9</Link>
+      <Routes>
+        <Route path="/playbook" element={<PlaybookPage />} />
+      </Routes>
+    </>,
+    '/playbook'
+  );
+  expect(await screen.findByRole('tab', { name: /Proposals/, selected: true })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('link', { name: 'go to 9' }));
+  expect(await screen.findByRole('tab', { name: /Entries/, selected: true })).toBeInTheDocument();
+  await waitFor(() => expect(document.getElementById('entry-9')).toBeVisible());
 });

@@ -32,7 +32,7 @@ export function FindingActions({ finding, onChanged }: { finding: Finding; onCha
       setNote('');
     } catch (err) {
       // The finding may have changed elsewhere: say why, and reload.
-      toast.error(errorMessage(err));
+      toast.error(`Finding #${finding.id}: ${errorMessage(err)}`);
     } finally {
       setBusy(false);
       onChanged();

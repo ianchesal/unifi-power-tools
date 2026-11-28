@@ -7,8 +7,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { findFindingById } from '@/lib/findingLogic';
+import { useRefresh } from '@/lib/refresh';
 import { useLatest } from '@/lib/useLatest';
-import type { Finding } from '@/types';
+import type { Finding, PendingAnalysis } from '@/types';
 import { AnalysisPanel } from './AnalysisPanel';
 import { entityName } from './entity';
 import { FindingActions } from './FindingActions';
@@ -18,17 +19,22 @@ import { RawEvents } from './RawEvents';
 import { StatusBadges } from './StatusBadges';
 
 // Uses the row from the current list when it's there; otherwise (a deep link,
-// or a finding that changed tabs after an action) looks it up.
+// or a finding that changed tabs after an action) looks it up. The lookup
+// reruns on every refresh, so an action's result shows even for a finding
+// that was never in the list, and a result is only used for the id it was
+// fetched for, so switching findings never shows the previous one.
 function useFinding(id: number | null, rows: Finding[]) {
+  const { key } = useRefresh();
   const row = id === null ? undefined : rows.find((f) => f.id === id);
   const lookup = useLatest(
     () =>
       id === null || row
-        ? Promise.resolve(row ?? null)
-        : findFindingById(id, (view) => fetchJson<Finding[]>(`/api/findings?view=${view}`)),
-    [id, row]
+        ? Promise.resolve({ id, finding: row ?? null })
+        : findFindingById(id, (view) => fetchJson<Finding[]>(`/api/findings?view=${view}`)).then((finding) => ({ id, finding })),
+    [id, row, key]
   );
-  return { finding: row ?? lookup.data, loading: !row && lookup.loading, error: lookup.error };
+  const fresh = lookup.data?.id === id ? lookup.data : null;
+  return { finding: row ?? fresh?.finding ?? null, loading: !row && !fresh && !lookup.error, error: lookup.error };
 }
 
 export function FindingDrawer({
@@ -91,9 +97,17 @@ function FindingDetail({
   entryTitles: ReadonlyMap<number, string>;
   onChanged: () => void;
 }) {
+  // Only a triaging finding can have a pending (recheck) request.
+  const recheck = useLatest(
+    () =>
+      finding.status === 'triaging'
+        ? fetchJson<PendingAnalysis[]>('/api/analysis-requests').then((rows) => rows.some((r) => r.finding_id === finding.id && r.is_recheck === 1))
+        : Promise.resolve(false),
+    [finding.id, finding.status]
+  ).data;
   return (
     <div className="grid gap-5">
-      <FindingIdentity finding={finding} badge={<StatusBadges finding={finding} />} />
+      <FindingIdentity finding={finding} badge={<StatusBadges finding={finding} recheck={recheck ?? false} />} />
       <AnalysisPanel finding={finding} entryTitles={entryTitles} />
       <FindingActions key={`${finding.id}-${finding.status}`} finding={finding} onChanged={onChanged} />
       <Separator />

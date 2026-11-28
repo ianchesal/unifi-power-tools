@@ -1,5 +1,4 @@
-import { useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { fetchJson } from '@/api';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -19,12 +18,12 @@ const TABS: Tab[] = ['proposals', 'entries', 'changelog', 'registry'];
 export function PlaybookPage() {
   const { key, refresh } = useRefresh();
   const { hash } = useLocation();
-  const [params, setParams] = useSearchParams();
-  // A #entry-N link (from a finding's "Relied on") is read once, on arrival.
-  const [linkedId] = useState(() => {
-    const m = /^#entry-(\d+)$/.exec(hash);
-    return m ? Number(m[1]) : null;
-  });
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  // A #entry-N link (a finding's "Relied on", the palette) shows that entry;
+  // choosing a tab drops the hash so the link no longer pins Entries.
+  const m = /^#entry-(\d+)$/.exec(hash);
+  const linkedId = m ? Number(m[1]) : null;
 
   const { data, error } = useLatest(
     () => Promise.all([fetchJson<Playbook>('/api/playbook'), fetchJson<PlaybookProposal[]>('/api/playbook/proposals')]),
@@ -47,7 +46,7 @@ export function PlaybookPage() {
         {error && <p className="text-sm text-destructive">Couldn't load the playbook: {error}</p>}
         {!data && !error && <Skeleton className="h-64" />}
         {playbook && (
-          <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })} className="gap-4">
+          <Tabs value={tab} onValueChange={(v) => navigate({ search: `?tab=${v}`, hash: '' }, { replace: true })} className="gap-4">
             <TabsList>
               <TabsTrigger value="proposals" className="gap-2">
                 Proposals

@@ -27,14 +27,16 @@ export function FindingsTable({
           <TableHead>Entity</TableHead>
           <TableHead className="hidden md:table-cell">Summary</TableHead>
           <TableHead className="w-28">Risk</TableHead>
-          <TableHead className="hidden lg:table-cell">Status</TableHead>
+          <TableHead className="hidden md:table-cell">Status</TableHead>
           <TableHead className="w-24 text-right">Activity</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
         {rows.map((f) => {
           const Icon = ENTITY_ICON[f.entity_type];
-          const current = f.status !== 'attention' || hasCurrentRecommendation(f);
+          // Risk is shown only for a live recommendation: a queued or closed finding's
+          // last risk isn't a current assessment.
+          const current = f.status === 'attention' && hasCurrentRecommendation(f);
           return (
             <TableRow
               key={f.id}
@@ -58,6 +60,10 @@ export function FindingsTable({
                   <div className="min-w-0">
                     {f.display_name && <div className="truncate text-sm">{f.display_name}</div>}
                     <div className="truncate font-mono text-xs">{f.entity_key}</div>
+                    {/* Status signals stay visible when their column is hidden. */}
+                    <div className="mt-1 md:hidden">
+                      <StatusBadges finding={f} recheck={recheckIds.has(f.id)} />
+                    </div>
                   </div>
                 </div>
               </TableCell>
@@ -65,7 +71,7 @@ export function FindingsTable({
                 <span className="line-clamp-2 whitespace-normal text-sm text-muted-foreground">{findingSummary(f)}</span>
               </TableCell>
               <TableCell>{current && f.latest_analysis ? <RiskBadge risk={f.latest_analysis.risk_level} /> : null}</TableCell>
-              <TableCell className="hidden lg:table-cell">
+              <TableCell className="hidden md:table-cell">
                 <StatusBadges finding={f} recheck={recheckIds.has(f.id)} />
               </TableCell>
               <TableCell className="text-right text-xs text-muted-foreground">{relativeTime(f.last_activity_at)}</TableCell>

@@ -91,7 +91,14 @@ export function EntriesTab({ entries, linkedId, reload }: { entries: PlaybookEnt
   const active = entries.filter((e) => e.status === 'active');
   const retired = entries.filter((e) => e.status === 'retired');
   // Collapsed unless the page was opened on a link to one of these entries.
-  const [retiredOpen, setRetiredOpen] = useState(retired.some((e) => e.id === linkedId));
+  const linksRetired = retired.some((e) => e.id === linkedId);
+  const [retiredOpen, setRetiredOpen] = useState(linksRetired);
+  // A later link to a retired entry opens the list too (adjusted during render).
+  const [openedFor, setOpenedFor] = useState(linksRetired ? linkedId : null);
+  if (linksRetired && openedFor !== linkedId) {
+    setOpenedFor(linkedId);
+    setRetiredOpen(true);
+  }
 
   return (
     <div className="grid gap-4">
