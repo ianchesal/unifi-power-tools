@@ -3,7 +3,7 @@ import { Navigate, Route, Routes } from 'react-router';
 import { ApiError, checkSession, logout, onUnauthorized } from '@/api';
 import { AdminPage } from '@/components/AdminPage';
 import { PlaybookPage } from '@/components/PlaybookPage';
-import { LegacyOverview } from '@/pages/LegacyOverview';
+import { FindingsPage } from '@/pages/FindingsPage';
 import { LoginPage, StartupError } from '@/pages/LoginPage';
 import { OverviewPage } from '@/pages/OverviewPage';
 import { AppShell } from '@/shell/AppShell';
@@ -38,8 +38,8 @@ export default function App() {
     <Routes>
       <Route element={<AppShell onSignOut={() => logout().finally(() => setSignedIn(false))} />}>
         <Route index element={<OverviewPage />} />
-        <Route path="findings" element={<LegacyOverview />} />
-        <Route path="findings/:id" element={<LegacyOverview />} />
+        <Route path="findings" element={<FindingsPage />} />
+        <Route path="findings/:id" element={<FindingsPage />} />
         <Route path="playbook" element={<PlaybookPage />} />
         <Route path="admin" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

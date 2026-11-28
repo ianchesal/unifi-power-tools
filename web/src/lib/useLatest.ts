@@ -11,7 +11,8 @@ export interface Latest<T> {
 // overwrites a newer one. The last good data is kept while reloading.
 export function useLatest<T>(load: () => Promise<T>, deps: DependencyList): Latest<T> {
   const [state, setState] = useState<Latest<T>>({ data: null, error: null, loading: true });
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- deps are the caller's
+  // Deps are the caller's, so the linter can't check them.
+  // oxlint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     let stale = false;
     setState((s) => ({ ...s, loading: true }));
@@ -26,6 +27,7 @@ export function useLatest<T>(load: () => Promise<T>, deps: DependencyList): Late
     return () => {
       stale = true;
     };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   return state;
 }
