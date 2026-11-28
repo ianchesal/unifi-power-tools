@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { errorMessage, fetchJson, postJson } from '../api';
+import { PAGE_SIZE, clampPage } from '@/lib/paging';
 import { relativeTime } from '../format';
 import type { ClosedBy, Finding } from '../types';
 import { ReliedOn } from './AttentionCard';
@@ -7,7 +8,6 @@ import { FindingIdentity } from './FindingIdentity';
 import { HistoryDetails } from './HistoryTimeline';
 import { NoteBox } from './NoteBox';
 
-const PAGE_SIZE = 20;
 
 const CLOSED_BY_OPTIONS: { value: '' | ClosedBy; label: string }[] = [
   { value: '', label: 'All' },
@@ -47,8 +47,8 @@ export function ClosedList({
       .then(({ items, total: t }) => {
         // The last row on the last page was reopened/re-analyzed (or a filter
         // shrank the set): step back to the last page that has rows.
-        const lastPage = Math.max(0, Math.ceil(t / PAGE_SIZE) - 1);
-        if (page > lastPage) {
+        const lastPage = clampPage(page, t);
+        if (lastPage !== page) {
           setPage(lastPage);
           return;
         }

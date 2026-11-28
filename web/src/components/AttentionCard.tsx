@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { errorMessage, postJson } from '../api';
 import { relativeTime } from '../format';
 import { severityBand } from '../severity';
+import { hasCurrentRecommendation, parseCitedEntries } from '@/lib/findingLogic';
 import type { Finding } from '../types';
 import { EventsModal } from './EventsModal';
 import { FindingIdentity } from './FindingIdentity';
@@ -14,19 +15,9 @@ const RISK_STYLE: Record<string, { bg: string; color: string }> = {
   high: { bg: 'var(--critical-soft)', color: '#f28c88' },
 };
 
-function parseCitedEntries(raw: string | null): number[] {
-  if (!raw) return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((n): n is number => typeof n === 'number') : [];
-  } catch {
-    return [];
-  }
-}
-
 // The playbook entries an analysis cited, linked to the Playbook page.
 export function ReliedOn({ raw, titles }: { raw: string | null; titles: ReadonlyMap<number, string> }) {
-  const ids = [...new Set(parseCitedEntries(raw))];
+  const ids = parseCitedEntries(raw);
   if (ids.length === 0) return null;
   return (
     <p className="muted-line relied-on">
@@ -63,14 +54,7 @@ export function AttentionCard({
   onClearError: () => void;
 }) {
   const analysis = finding.latest_analysis;
-  // An AI verdict stamps last_triaged_at and answered_at with the same time, so
-  // a later last_triaged_at means a human decided after it (e.g. Handled, then
-  // This was wrong): the old recommendation is stale, so show the fallback.
-  const humanDecidedAfter =
-    analysis?.answered_at != null &&
-    finding.last_triaged_at != null &&
-    finding.last_triaged_at > analysis.answered_at;
-  const hasRecommendation = analysis?.verdict === 'attention' && !humanDecidedAfter;
+  const hasRecommendation = hasCurrentRecommendation(finding);
   const [closing, setClosing] = useState<CloseKind | null>(null);
   const [busy, setBusy] = useState(false);
   const [viewingEvents, setViewingEvents] = useState(false);
@@ -109,7 +93,7 @@ export function AttentionCard({
     <div className={`finding-card${severityBand(finding.severity_score) === 'crit' ? ' is-critical' : ''}`}>
       <FindingIdentity finding={finding} />
 
-      {hasRecommendation ? (
+      {hasRecommendation && analysis ? (
         <div className="attention-body">
           <div className="analysis-head">
             <span

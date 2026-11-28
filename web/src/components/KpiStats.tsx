@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { fetchJson } from '../api';
+import { eventsDelta } from '@/lib/kpi';
 import { relativeTime } from '../format';
 import type { FindingsSummary, QueueStats } from '../types';
 
@@ -28,22 +29,7 @@ export function KpiStats({ refreshKey, queue }: { refreshKey: number; queue: Que
   const closedTotal = closed ? closed.rule + closed.ai + closed.human + closed.system : null;
   const oldestAge = relativeTime(queue?.oldest_created_at);
 
-  let last24h: number | null = null;
-  let priorDayDeltaPct: number | null = null;
-  if (eventRows) {
-    const byDay = new Map<string, number>();
-    for (const r of eventRows) byDay.set(r.day, (byDay.get(r.day) ?? 0) + r.count);
-    const days = [...byDay.keys()].sort();
-    const today = days.at(-1);
-    const yesterday = days.at(-2);
-    if (today !== undefined) last24h = byDay.get(today) ?? 0;
-    if (today !== undefined && yesterday !== undefined) {
-      const prior = byDay.get(yesterday) ?? 0;
-      if (prior > 0 && last24h !== null) {
-        priorDayDeltaPct = Math.round(((last24h - prior) / prior) * 100);
-      }
-    }
-  }
+  const { last24h, deltaPct: priorDayDeltaPct } = eventRows ? eventsDelta(eventRows) : { last24h: null, deltaPct: null };
 
   return (
     <div className="kpi-grid">
