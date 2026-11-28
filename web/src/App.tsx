@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { ApiError, checkSession, logout, onUnauthorized } from '@/api';
-import { AdminPage } from '@/components/AdminPage';
+import { AdminPage } from '@/pages/AdminPage';
 import { FindingsPage } from '@/pages/FindingsPage';
 import { LoginPage, StartupError } from '@/pages/LoginPage';
 import { OverviewPage } from '@/pages/OverviewPage';
