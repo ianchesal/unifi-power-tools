@@ -20,7 +20,18 @@ It replaces three earlier projects, now archived: `unifi-siem-sink`,
 `unifi-mcp-server` and `unifi-siem-lens`. Upgrading from those? See
 [Migrating from the three services](#migrating-from-the-three-services).
 
-![UniFi Power Tools dashboard: triage KPI tiles (needs attention, AI queue, closed in 7 days, 24h events), trend charts, the AI queue strip with its copy-prompt button, and a Needs attention card with Claude Code's recommended action. Demo data only.](docs/images/dashboard.png)
+![UniFi Power Tools dashboard overview: sidebar navigation, triage KPI tiles (needs attention, AI queue, closed in 7 days, 24h events), the AI queue callout with its copy-command button, the Needs attention list with risk badges, and event trend charts. Demo data only.](docs/images/dashboard.png)
+
+<details>
+<summary>More screenshots</summary>
+
+![A finding open in the side drawer: entity and priority, the AI analysis with its risk badge, recommended action and relied-on playbook entry, the Handled and Not a concern actions, and the History tab. Demo data only.](docs/images/finding-drawer.png)
+
+![The Ctrl+K command palette searching findings by IP. Demo data only.](docs/images/command-palette.png)
+
+![The Playbook page with a pending AI proposal, its evidence finding, and Accept, Edit & accept and Reject buttons. Demo data only.](docs/images/playbook.png)
+
+</details>
 
 > [!WARNING]
 > This is a LAN tool. Never expose it to the internet: run it on your
@@ -365,8 +376,8 @@ client at it. Each run ends by reviewing your recent decisions and proposing
 changes to those entries, even when the queue is empty.
 
 **Interactively:** run `/mcp__unifi-power-tools__triage` in a Claude Code
-session that has the service configured. The dashboard's queue strip has a button
-that copies the command.
+session that has the service configured. The dashboard's overview has a button
+that copies the command, and so does its command palette (⌘K / Ctrl+K).
 
 **On a schedule:** run it non-interactively from cron on the machine where you
 use Claude Code, at most once a day. The run handles up to 25 queued findings
@@ -602,7 +613,7 @@ from a single process on `PORT` (default `3002`).
 ### Tests
 
 ```bash
-npm test          # server test suite (vitest)
+npm test          # server and web test suites (vitest)
 npm run lint       # biome (server) + oxlint (web)
 ```
 

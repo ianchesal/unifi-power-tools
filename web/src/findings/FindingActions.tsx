@@ -1,0 +1,95 @@
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { errorMessage, postJson } from '@/api';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { hasCurrentRecommendation } from '@/lib/findingLogic';
+import type { Finding } from '@/types';
+
+type NoteKind = 'handled' | 'not_concern' | 'reopen';
+
+const NOTE: Record<NoteKind, { placeholder: string; required: boolean; done: string }> = {
+  handled: { placeholder: 'What did you do?', required: false, done: 'Marked handled' },
+  not_concern: { placeholder: "Why isn't this a concern?", required: false, done: 'Marked not a concern' },
+  reopen: { placeholder: 'What did the AI or rule get wrong?', required: true, done: 'Reopened for another look' },
+};
+
+// The operator's moves on a finding, by status. Triaging findings have none:
+// they are waiting on the rules or AI.
+export function FindingActions({ finding, onChanged }: { finding: Finding; onChanged: () => void }) {
+  const [noting, setNoting] = useState<NoteKind | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (finding.status === 'triaging') return null;
+
+  const run = async (action: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    try {
+      await action();
+      toast.success(done);
+      setNoting(null);
+      setNote('');
+    } catch (err) {
+      // The finding may have changed elsewhere: say why, and reload.
+      toast.error(`Finding #${finding.id}: ${errorMessage(err)}`);
+    } finally {
+      setBusy(false);
+      onChanged();
+    }
+  };
+
+  const confirm = () => {
+    if (!noting) return;
+    const text = note.trim();
+    const path = `/api/findings/${finding.id}`;
+    if (noting === 'reopen') return run(() => postJson(`${path}/reopen`, { note: text }), NOTE.reopen.done);
+    return run(() => postJson(`${path}/close`, text ? { kind: noting, note: text } : { kind: noting }), NOTE[noting].done);
+  };
+  const reanalyze = () => run(() => postJson(`/api/findings/${finding.id}/reanalyze`), 'Queued for re-analysis');
+  const start = (kind: NoteKind) => {
+    setNoting(kind);
+    setNote('');
+  };
+
+  const showReanalyze = finding.status === 'closed' || !hasCurrentRecommendation(finding);
+
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap gap-2">
+        {finding.status === 'attention' ? (
+          <>
+            <Button variant={noting === 'handled' ? 'default' : 'outline'} size="sm" disabled={busy} onClick={() => start('handled')}>
+              Handled
+            </Button>
+            <Button variant={noting === 'not_concern' ? 'default' : 'outline'} size="sm" disabled={busy} onClick={() => start('not_concern')}>
+              Not a concern
+            </Button>
+          </>
+        ) : (
+          <Button variant={noting === 'reopen' ? 'destructive' : 'outline'} size="sm" disabled={busy} onClick={() => start('reopen')}>
+            This was wrong
+          </Button>
+        )}
+        {showReanalyze && (
+          <Button variant="secondary" size="sm" className="ml-auto" disabled={busy} onClick={reanalyze}>
+            Re-analyze
+          </Button>
+        )}
+      </div>
+      {noting && (
+        <div className="grid gap-2">
+          <Textarea autoFocus rows={3} placeholder={NOTE[noting].placeholder} value={note} onChange={(e) => setNote(e.target.value)} />
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setNoting(null)}>
+              Cancel
+            </Button>
+            <Button size="sm" disabled={busy || (NOTE[noting].required && !note.trim())} onClick={confirm}>
+              Confirm
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,134 @@
+import { Loader2, Play } from 'lucide-react';
+import { useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { toast } from 'sonner';
+import { errorMessage, postJson } from '@/api';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { useRefresh } from '@/lib/refresh';
+import { PageHeader } from '@/shell/PageHeader';
+
+interface BackfillResult {
+  checked: number;
+  closed: number;
+  byRule: Record<
+    | 'admin_login'
+    | 'operational_noise'
+    | 'low_signal_category'
+    | 'reputation_blocklist'
+    | 'homelab_service_egress'
+    | 'exposed_host_scan'
+    | 'ignored_signature',
+    number
+  >;
+}
+
+const RULE_LABELS: Record<keyof BackfillResult['byRule'], string> = {
+  admin_login: 'admin-audit-login rule',
+  operational_noise: 'operational-noise rule',
+  low_signal_category: 'low-signal-category rule',
+  reputation_blocklist: 'reputation-blocklist rule',
+  homelab_service_egress: 'homelab-service-egress rule',
+  exposed_host_scan: 'exposed-host-scan rule',
+  ignored_signature: 'ignored-signature list',
+};
+
+export function AdminPage() {
+  const { refresh } = useRefresh();
+  const [params, setParams] = useSearchParams();
+  // The command palette links here with ?confirm=backfill: it opens the
+  // confirmation, never runs the backfill itself.
+  const [confirming, setConfirming] = useState(params.get('confirm') === 'backfill');
+  const [running, setRunning] = useState(false);
+  const [result, setResult] = useState<BackfillResult | null>(null);
+
+  const closeConfirm = () => {
+    setConfirming(false);
+    if (params.has('confirm')) setParams({}, { replace: true });
+  };
+
+  const run = async () => {
+    closeConfirm();
+    setRunning(true);
+    try {
+      const r = await postJson<BackfillResult>('/api/admin/backfill-rule-triage');
+      setResult(r);
+      toast.success(`Closed ${r.closed} of ${r.checked} findings`);
+      refresh();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const ruled = result ? (Object.entries(result.byRule) as [keyof BackfillResult['byRule'], number][]).filter(([, n]) => n > 0) : [];
+
+  return (
+    <>
+      <PageHeader title="Admin" subtitle="Maintenance actions for unifi-power-tools" />
+      <div className="grid max-w-3xl gap-6 p-4 md:p-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Rule-triage backfill</CardTitle>
+            <CardDescription>
+              Re-checks findings still waiting on AI analysis against the auto-triage rules (admin logins, WAN noise, blocklist scans).
+              Findings created before a rule existed — or before it was configured — never got a rule pass; this catches them up and
+              closes any that match.
+            </CardDescription>
+          </CardHeader>
+          {result && (
+            <CardContent className="grid gap-3">
+              <p className="text-sm">
+                Checked {result.checked} finding{result.checked === 1 ? '' : 's'} · {result.closed} auto-closed
+              </p>
+              {ruled.length > 0 && (
+                <Table>
+                  <TableBody>
+                    {ruled.map(([rule, n]) => (
+                      <TableRow key={rule}>
+                        <TableCell>{RULE_LABELS[rule]}</TableCell>
+                        <TableCell className="text-right tabular-nums">{n}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          )}
+          <CardFooter>
+            <Button disabled={running} onClick={() => setConfirming(true)}>
+              {running ? <Loader2 className="animate-spin" /> : <Play />}
+              {running ? 'Running…' : 'Run backfill'}
+            </Button>
+          </CardFooter>
+        </Card>
+      </div>
+      <AlertDialog open={confirming} onOpenChange={(o) => !o && closeConfirm()}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Run the rule-triage backfill?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Findings waiting on AI that a rule matches will be closed by that rule. Each close is recorded in the finding's history and
+              can be undone with “This was wrong”.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button onClick={run}>Run backfill</Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
