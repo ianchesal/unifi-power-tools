@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { FindingDrawer } from '@/findings/FindingDrawer';
 import { CLOSED_BY_LABEL } from '@/findings/labels';
 import { FindingsTable } from '@/findings/FindingsTable';
 import type { FindingView } from '@/lib/findingLogic';
@@ -16,7 +17,7 @@ import { useRefresh } from '@/lib/refresh';
 import { useDebounced } from '@/lib/useDebounced';
 import { useLatest } from '@/lib/useLatest';
 import { PageHeader } from '@/shell/PageHeader';
-import type { ClosedBy, Finding, FindingsSummary, PendingAnalysis } from '@/types';
+import type { ClosedBy, Finding, FindingsSummary, PendingAnalysis, Playbook } from '@/types';
 
 const TABS: { value: FindingView; label: string; empty: string }[] = [
   { value: 'attention', label: 'Needs attention', empty: 'Nothing needs your attention.' },
@@ -26,7 +27,7 @@ const TABS: { value: FindingView; label: string; empty: string }[] = [
 const ALL = 'all';
 
 export function FindingsPage() {
-  const { key } = useRefresh();
+  const { key, refresh } = useRefresh();
   const navigate = useNavigate();
   const { id } = useParams();
   const [params, setParams] = useSearchParams();
@@ -74,6 +75,10 @@ export function FindingsPage() {
         : Promise.resolve(new Set<number>()),
     [tab, key]
   ).data;
+
+  // Cited playbook entries are shown by title in the drawer.
+  const playbook = useLatest(() => fetchJson<Playbook>('/api/playbook'), [key]).data;
+  const entryTitles = new Map((playbook?.entries ?? []).map((e) => [e.id, e.title] as const));
 
   const total = list.data?.total ?? 0;
   // Step back only when a load says the page is past the end.
@@ -174,6 +179,13 @@ export function FindingsPage() {
           </div>
         )}
       </div>
+      <FindingDrawer
+        id={id ? Number(id) : null}
+        rows={rows}
+        entryTitles={entryTitles}
+        onClose={() => navigate({ pathname: '/findings', search: params.toString() })}
+        onChanged={refresh}
+      />
     </>
   );
 }

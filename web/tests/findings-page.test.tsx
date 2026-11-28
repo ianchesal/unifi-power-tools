@@ -94,3 +94,16 @@ test('each tab has its own empty state', async () => {
   renderFindings('/findings?tab=triaging');
   expect(await screen.findByText('Nothing waiting on triage.')).toBeInTheDocument();
 });
+
+test('a /findings/:id URL opens the drawer; closing it keeps the filters', async () => {
+  mockApi({
+    ...SHELL_ROUTES,
+    '/api/findings': page([makeFinding({ id: 9 })]),
+    '/api/findings/9/history': [],
+  });
+  renderFindings('/findings/9?tab=attention&q=192');
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText('Finding #9 · attention')).toBeInTheDocument();
+  await userEvent.keyboard('{Escape}');
+  await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/findings\?tab=attention&q=192$/));
+});
