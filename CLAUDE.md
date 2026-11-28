@@ -46,10 +46,11 @@ npm install                 # installs both workspaces (npm workspaces: server, 
 npm run dev                  # concurrently: server dev + web (Vite) dev, proxied together
 npm run build                 # builds web then server
 npm start                     # runs the built server (serves API + MCP + built dashboard)
-npm test                      # server test suite (vitest)
+npm test                      # server + web test suites (vitest)
 npm run lint                  # biome (server) + oxlint (web)
 ```
 
+Run the web tests alone: `npm test -w web` (vitest + Testing Library on jsdom, `web/tests/`).
 Run a single server test file: `cd server && npx vitest run tests/analysis/findings.test.ts`
 Run tests matching a name: `cd server && npx vitest run -t "some test name"`
 
@@ -66,7 +67,8 @@ UniFi client's TLS-skip `Agent`.
 ## Architecture
 
 Two npm workspaces: `server/` (Node/TS, Express, MCP SDK) and `web/`
-(React/Vite/Recharts). In production the server serves the built dashboard
+(React 19, Vite, Tailwind v4, shadcn/ui on Radix, Recharts via shadcn's chart
+wrapper, plus Sonner toasts, Vaul drawer, cmdk palette and NumberFlow). In production the server serves the built dashboard
 (`web/dist`) statically alongside its own API and MCP endpoint — one
 process, `server/src/server.ts`'s static/SPA-fallback middleware is
 registered *after* the `/api`, `/mcp`, `/health` and `/ready` routes so it
@@ -76,6 +78,20 @@ logging (non-exiting) `unhandledRejection` handler and calls `start()`
 syslog listener before the boot-time analysis runs** (they're synchronous and
 block the event loop), starts the hourly purge/analysis and daily timers, and
 listens. A failure to open the events DB or bind the syslog port is fatal.
+
+### Dashboard (`web/`)
+
+shadcn components are generated into `web/src/components/ui/` (`components.json`,
+preset `radix-nova`); edit them only for tokens. Theme tokens, including the
+status colours `--critical/--warning/--good/--info`, live in `web/src/index.css`;
+there is no other stylesheet. Pages (`src/pages/`) sit in a sidebar shell
+(`src/shell/`) under `react-router`: `/`, `/findings`, `/findings/:id` (the finding
+drawer; no single-finding API exists, so `findFindingById` searches attention →
+triaging → closed), `/playbook` (`?tab=`, `#entry-N`), `/admin`
+(`?confirm=backfill` opens, never runs, the backfill). Logic with rules worth
+testing lives in `src/lib/` (`findingLogic.ts`'s `hasCurrentRecommendation` is the
+stale-recommendation rule). One `RefreshProvider` key drives every refetch;
+action results are Sonner toasts.
 
 ### Two SQLite databases
 
