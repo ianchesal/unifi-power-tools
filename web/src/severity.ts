@@ -7,9 +7,3 @@ export function severityBand(score: number): SeverityBand {
   return 'low';
 }
 
-export const SEVERITY_COLORS: Record<SeverityBand, string> = {
-  crit: '#e2534f',
-  high: '#ec835a',
-  med: '#fab219',
-  low: '#8a93a6',
-};

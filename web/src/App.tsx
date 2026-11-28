@@ -5,6 +5,7 @@ import { AdminPage } from '@/components/AdminPage';
 import { PlaybookPage } from '@/components/PlaybookPage';
 import { LegacyOverview } from '@/pages/LegacyOverview';
 import { LoginPage, StartupError } from '@/pages/LoginPage';
+import { OverviewPage } from '@/pages/OverviewPage';
 import { AppShell } from '@/shell/AppShell';
 
 export default function App() {
@@ -36,7 +37,7 @@ export default function App() {
   return (
     <Routes>
       <Route element={<AppShell onSignOut={() => logout().finally(() => setSignedIn(false))} />}>
-        <Route index element={<LegacyOverview />} />
+        <Route index element={<OverviewPage />} />
         <Route path="findings" element={<LegacyOverview />} />
         <Route path="findings/:id" element={<LegacyOverview />} />
         <Route path="playbook" element={<PlaybookPage />} />
