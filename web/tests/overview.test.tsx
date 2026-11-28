@@ -35,12 +35,11 @@ function renderOverview() {
   );
 }
 
-const kpi = (label: string) => screen.getByRole('link', { name: new RegExp(label) });
 
 test('KPIs show counts and the closed split', async () => {
   mockApi(ROUTES);
   renderOverview();
-  await waitFor(() => expect(kpi('Needs attention').textContent).toMatch(/(^|\D)3$/));
+  expect(await within(await screen.findByRole('link', { name: /Needs attention/ })).findByText('3', { selector: '.sr-only' })).toBeInTheDocument();
   expect(await screen.findByText('rule 1 · AI 2 · human 0')).toBeInTheDocument();
   expect(await screen.findByText('+50% vs prior day')).toBeInTheDocument();
 });

@@ -88,7 +88,14 @@ function Kpi({
         <Icon className={cn('size-4', accent)} />
       </div>
       <div className="text-3xl font-semibold tracking-tight tabular-nums">
-        {value === null ? '—' : <NumberFlow value={value} />}
+        {value === null ? (
+          '—'
+        ) : (
+          <>
+            <NumberFlow value={value} aria-hidden />
+            <span className="sr-only">{value.toLocaleString()}</span>
+          </>
+        )}
       </div>
       <div className={cn('min-h-4 text-xs text-muted-foreground', subClass)}>{sub}</div>
     </Card>
