@@ -78,7 +78,7 @@ export function FindingDrawer({
   return (
     <Sheet open={id !== null} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-full gap-0 sm:max-w-xl">
-        <SheetHeader className="border-b">
+        <SheetHeader className="border-b pr-12">
           <SheetTitle className="font-mono break-all">{title}</SheetTitle>
           <SheetDescription>{description}</SheetDescription>
         </SheetHeader>

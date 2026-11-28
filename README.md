@@ -22,6 +22,17 @@ It replaces three earlier projects, now archived: `unifi-siem-sink`,
 
 ![UniFi Power Tools dashboard overview: sidebar navigation, triage KPI tiles (needs attention, AI queue, closed in 7 days, 24h events), the AI queue callout with its copy-command button, the Needs attention list with risk badges, and event trend charts. Demo data only.](docs/images/dashboard.png)
 
+<details>
+<summary>More screenshots</summary>
+
+![A finding open in the side drawer: entity and priority, the AI analysis with its risk badge, recommended action and relied-on playbook entry, the Handled and Not a concern actions, and the History tab. Demo data only.](docs/images/finding-drawer.png)
+
+![The Ctrl+K command palette searching findings by IP. Demo data only.](docs/images/command-palette.png)
+
+![The Playbook page with a pending AI proposal, its evidence finding, and Accept, Edit & accept and Reject buttons. Demo data only.](docs/images/playbook.png)
+
+</details>
+
 > [!WARNING]
 > This is a LAN tool. Never expose it to the internet: run it on your
 > network, behind your reverse proxy if you have one, and nowhere else. The
