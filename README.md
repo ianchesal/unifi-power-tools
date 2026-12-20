@@ -308,9 +308,8 @@ names.
 Every change to an entry is recorded as a proposal: your own adds, edits and
 retirements are saved as proposals accepted on the spot, so the change log is
 complete. No MCP tool can apply a change. Applying one goes through the
-dashboard's REST API, which has no authentication, so anyone or anything that
-can reach the dashboard can approve proposals (see `HOST` under
-[Environment Variables](#environment-variables)).
+dashboard's REST API, which requires a signed-in session, so anyone with
+`DASHBOARD_PASSWORD` can approve proposals.
 
 #### Default entries
 
