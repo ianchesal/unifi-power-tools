@@ -376,3 +376,17 @@ Auth (`server/src/auth/`, `server/src/api/auth.ts`):
   through `createApp` sign in with `loginAgent` from `tests/helpers.ts`.
 
 See the README's Environment Variables table for the full list and defaults.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs are tracked as GitHub issues on `ianchesal/unifi-power-tools`, via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. These are for GitHub issues, not the service's own findings triage. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
