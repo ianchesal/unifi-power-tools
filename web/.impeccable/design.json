@@ -1,0 +1,609 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-20T18:48:41Z",
+  "title": "Design System: UniFi Power Tools",
+  "extensions": {
+    "colorMeta": {
+      "background": {
+        "role": "neutral",
+        "displayName": "Rack Black",
+        "canonical": "oklch(0.145 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.85 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Foreground",
+        "canonical": "oklch(0.985 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.85 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Panel Grey",
+        "canonical": "oklch(0.205 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.85 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Rail Grey",
+        "canonical": "oklch(0.269 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.85 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "muted-foreground": {
+        "role": "neutral",
+        "displayName": "Label Grey",
+        "canonical": "oklch(0.708 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.85 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "oklch(1 0 0 / 10%)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.85 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "input": {
+        "role": "neutral",
+        "displayName": "Hairline (controls)",
+        "canonical": "oklch(1 0 0 / 15%)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.85 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "primary": {
+        "role": "primary",
+        "displayName": "Link-Light Blue",
+        "canonical": "oklch(0.623 0.214 259.815)",
+        "tonalRamp": [
+          "oklch(0.15 0.075 259.815)",
+          "oklch(0.27 0.128 259.815)",
+          "oklch(0.39 0.182 259.815)",
+          "oklch(0.51 0.214 259.815)",
+          "oklch(0.63 0.214 259.815)",
+          "oklch(0.75 0.171 259.815)",
+          "oklch(0.85 0.107 259.815)",
+          "oklch(0.95 0.043 259.815)"
+        ]
+      },
+      "primary-foreground": {
+        "role": "neutral",
+        "displayName": "On Primary",
+        "canonical": "oklch(0.985 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.85 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "critical": {
+        "role": "status",
+        "displayName": "Fault Red",
+        "canonical": "oklch(0.704 0.191 22.216)",
+        "tonalRamp": [
+          "oklch(0.15 0.067 22.216)",
+          "oklch(0.27 0.115 22.216)",
+          "oklch(0.39 0.162 22.216)",
+          "oklch(0.51 0.191 22.216)",
+          "oklch(0.63 0.191 22.216)",
+          "oklch(0.75 0.153 22.216)",
+          "oklch(0.85 0.096 22.216)",
+          "oklch(0.95 0.038 22.216)"
+        ]
+      },
+      "warning": {
+        "role": "status",
+        "displayName": "Caution Amber",
+        "canonical": "oklch(0.828 0.189 84.429)",
+        "tonalRamp": [
+          "oklch(0.15 0.066 84.429)",
+          "oklch(0.27 0.113 84.429)",
+          "oklch(0.39 0.161 84.429)",
+          "oklch(0.51 0.189 84.429)",
+          "oklch(0.63 0.189 84.429)",
+          "oklch(0.75 0.151 84.429)",
+          "oklch(0.85 0.095 84.429)",
+          "oklch(0.95 0.038 84.429)"
+        ]
+      },
+      "good": {
+        "role": "status",
+        "displayName": "Healthy Green",
+        "canonical": "oklch(0.765 0.177 163.223)",
+        "tonalRamp": [
+          "oklch(0.15 0.062 163.223)",
+          "oklch(0.27 0.106 163.223)",
+          "oklch(0.39 0.15 163.223)",
+          "oklch(0.51 0.177 163.223)",
+          "oklch(0.63 0.177 163.223)",
+          "oklch(0.75 0.142 163.223)",
+          "oklch(0.85 0.088 163.223)",
+          "oklch(0.95 0.035 163.223)"
+        ]
+      },
+      "info": {
+        "role": "status",
+        "displayName": "Notice Blue",
+        "canonical": "oklch(0.707 0.165 254.624)",
+        "tonalRamp": [
+          "oklch(0.15 0.058 254.624)",
+          "oklch(0.27 0.099 254.624)",
+          "oklch(0.39 0.14 254.624)",
+          "oklch(0.51 0.165 254.624)",
+          "oklch(0.63 0.165 254.624)",
+          "oklch(0.75 0.132 254.624)",
+          "oklch(0.85 0.083 254.624)",
+          "oklch(0.95 0.033 254.624)"
+        ]
+      },
+      "chart-2": {
+        "role": "chart",
+        "displayName": "Chart Orange",
+        "canonical": "oklch(0.75 0.183 55.934)",
+        "tonalRamp": [
+          "oklch(0.15 0.064 55.934)",
+          "oklch(0.27 0.11 55.934)",
+          "oklch(0.39 0.156 55.934)",
+          "oklch(0.51 0.183 55.934)",
+          "oklch(0.63 0.183 55.934)",
+          "oklch(0.75 0.146 55.934)",
+          "oklch(0.85 0.091 55.934)",
+          "oklch(0.95 0.037 55.934)"
+        ]
+      },
+      "chart-4": {
+        "role": "chart",
+        "displayName": "Chart Violet",
+        "canonical": "oklch(0.714 0.203 305.504)",
+        "tonalRamp": [
+          "oklch(0.15 0.071 305.504)",
+          "oklch(0.27 0.122 305.504)",
+          "oklch(0.39 0.173 305.504)",
+          "oklch(0.51 0.203 305.504)",
+          "oklch(0.63 0.203 305.504)",
+          "oklch(0.75 0.162 305.504)",
+          "oklch(0.85 0.102 305.504)",
+          "oklch(0.95 0.041 305.504)"
+        ]
+      },
+      "background-light": {
+        "role": "neutral",
+        "displayName": "Rack Black (light theme)",
+        "canonical": "oklch(1 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.85 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "foreground-light": {
+        "role": "neutral",
+        "displayName": "Foreground (light theme)",
+        "canonical": "oklch(0.145 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.85 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "card-light": {
+        "role": "neutral",
+        "displayName": "Panel Grey (light theme)",
+        "canonical": "oklch(1 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.85 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "muted-light": {
+        "role": "neutral",
+        "displayName": "Rail Grey (light theme)",
+        "canonical": "oklch(0.97 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.85 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "muted-foreground-light": {
+        "role": "neutral",
+        "displayName": "Label Grey (light theme)",
+        "canonical": "oklch(0.556 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.85 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "border-light": {
+        "role": "neutral",
+        "displayName": "Hairline (light theme)",
+        "canonical": "oklch(0.922 0 0)",
+        "tonalRamp": [
+          "oklch(0.15 0 0)",
+          "oklch(0.27 0 0)",
+          "oklch(0.39 0 0)",
+          "oklch(0.51 0 0)",
+          "oklch(0.63 0 0)",
+          "oklch(0.75 0 0)",
+          "oklch(0.85 0 0)",
+          "oklch(0.95 0 0)"
+        ]
+      },
+      "primary-light": {
+        "role": "primary",
+        "displayName": "Link-Light Blue (light theme)",
+        "canonical": "oklch(0.546 0.245 262.881)",
+        "tonalRamp": [
+          "oklch(0.15 0.086 262.881)",
+          "oklch(0.27 0.147 262.881)",
+          "oklch(0.39 0.208 262.881)",
+          "oklch(0.51 0.245 262.881)",
+          "oklch(0.63 0.245 262.881)",
+          "oklch(0.75 0.196 262.881)",
+          "oklch(0.85 0.122 262.881)",
+          "oklch(0.95 0.049 262.881)"
+        ]
+      },
+      "critical-light": {
+        "role": "status",
+        "displayName": "Fault Red (light theme)",
+        "canonical": "oklch(0.577 0.245 27.325)",
+        "tonalRamp": [
+          "oklch(0.15 0.086 27.325)",
+          "oklch(0.27 0.147 27.325)",
+          "oklch(0.39 0.208 27.325)",
+          "oklch(0.51 0.245 27.325)",
+          "oklch(0.63 0.245 27.325)",
+          "oklch(0.75 0.196 27.325)",
+          "oklch(0.85 0.122 27.325)",
+          "oklch(0.95 0.049 27.325)"
+        ]
+      },
+      "warning-light": {
+        "role": "status",
+        "displayName": "Caution Amber (light theme)",
+        "canonical": "oklch(0.666 0.179 58.318)",
+        "tonalRamp": [
+          "oklch(0.15 0.063 58.318)",
+          "oklch(0.27 0.107 58.318)",
+          "oklch(0.39 0.152 58.318)",
+          "oklch(0.51 0.179 58.318)",
+          "oklch(0.63 0.179 58.318)",
+          "oklch(0.75 0.143 58.318)",
+          "oklch(0.85 0.089 58.318)",
+          "oklch(0.95 0.036 58.318)"
+        ]
+      },
+      "good-light": {
+        "role": "status",
+        "displayName": "Healthy Green (light theme)",
+        "canonical": "oklch(0.596 0.145 163.225)",
+        "tonalRamp": [
+          "oklch(0.15 0.051 163.225)",
+          "oklch(0.27 0.087 163.225)",
+          "oklch(0.39 0.123 163.225)",
+          "oklch(0.51 0.145 163.225)",
+          "oklch(0.63 0.145 163.225)",
+          "oklch(0.75 0.116 163.225)",
+          "oklch(0.85 0.072 163.225)",
+          "oklch(0.95 0.029 163.225)"
+        ]
+      },
+      "info-light": {
+        "role": "status",
+        "displayName": "Notice Blue (light theme)",
+        "canonical": "oklch(0.546 0.245 262.881)",
+        "tonalRamp": [
+          "oklch(0.15 0.086 262.881)",
+          "oklch(0.27 0.147 262.881)",
+          "oklch(0.39 0.208 262.881)",
+          "oklch(0.51 0.245 262.881)",
+          "oklch(0.63 0.245 262.881)",
+          "oklch(0.75 0.196 262.881)",
+          "oklch(0.85 0.122 262.881)",
+          "oklch(0.95 0.049 262.881)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "KPI numbers only."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page title in the sticky header."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Card titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Almost everything, including table cells."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Badges and small section labels."
+      },
+      "identifier": {
+        "displayName": "Identifier",
+        "purpose": "IPs, MACs, signatures, entry ids and commands."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-ring",
+        "value": "0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent)",
+        "purpose": "cards, dialogs and menus."
+      },
+      {
+        "name": "active-tab",
+        "value": "0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)",
+        "purpose": "the selected tab."
+      },
+      {
+        "name": "menu",
+        "value": "0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)",
+        "purpose": "selects and dropdowns."
+      },
+      {
+        "name": "sheet",
+        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+        "purpose": "the finding drawer."
+      },
+      {
+        "name": "chart-tooltip",
+        "value": "0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)",
+        "purpose": "chart hover details."
+      }
+    ],
+    "motion": [
+      {
+        "name": "overlay",
+        "value": "100ms",
+        "purpose": "Menu and dialog fade and zoom."
+      },
+      {
+        "name": "panel",
+        "value": "200ms",
+        "purpose": "Sheet (ease-in-out) and sidebar (linear)."
+      },
+      {
+        "name": "hover",
+        "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Colour transitions."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action on a surface.",
+      "html": "<button class=\"ds-btn-primary\">Accept</button>",
+      "css": ".ds-btn-primary { font-family: 'Geist Variable', sans-serif; display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 10px; font-size: 14px; font-weight: 500; border: 1px solid transparent; border-radius: 10px; cursor: pointer; transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1); background: var(--primary); color: var(--primary-foreground); } .ds-btn-primary:hover { background: color-mix(in oklab, var(--primary) 80%, transparent); } .ds-btn-primary:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); } .ds-btn-primary:active { transform: translateY(1px); } .ds-btn-primary:disabled { opacity: 0.5; pointer-events: none; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "The default for most actions.",
+      "html": "<button class=\"ds-btn-outline\">Not a concern</button>",
+      "css": ".ds-btn-outline { font-family: 'Geist Variable', sans-serif; display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 10px; font-size: 14px; font-weight: 500; border: 1px solid transparent; border-radius: 10px; cursor: pointer; transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1); background: color-mix(in oklab, var(--input) 30%, transparent); border-color: var(--input); color: var(--foreground); } .ds-btn-outline:hover { background: color-mix(in oklab, var(--input) 50%, transparent); } .ds-btn-outline:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); } .ds-btn-outline:active { transform: translateY(1px); } .ds-btn-outline:disabled { opacity: 0.5; pointer-events: none; }"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "description": "Red text on a red tint, never a solid fill.",
+      "html": "<button class=\"ds-btn-destructive\">This was wrong</button>",
+      "css": ".ds-btn-destructive { font-family: 'Geist Variable', sans-serif; display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 10px; font-size: 14px; font-weight: 500; border: 1px solid transparent; border-radius: 10px; cursor: pointer; transition: all 150ms cubic-bezier(0.4, 0, 0.2, 1); background: color-mix(in oklab, var(--destructive) 20%, transparent); color: var(--destructive); } .ds-btn-destructive:hover { background: color-mix(in oklab, var(--destructive) 30%, transparent); } .ds-btn-destructive:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); } .ds-btn-destructive:active { transform: translateY(1px); } .ds-btn-destructive:disabled { opacity: 0.5; pointer-events: none; }"
+    },
+    {
+      "name": "Critical Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Status pill in the critical tone. Always carries words.",
+      "html": "<span class=\"ds-badge-critical\">High risk</span>",
+      "css": ".ds-badge-critical { font-family: 'Geist Variable', sans-serif; display: inline-flex; align-items: center; height: 20px; box-sizing: border-box; padding: 2px 8px; font-size: 12px; font-weight: 500; white-space: nowrap; border-radius: 26px; border: 1px solid color-mix(in oklab, var(--critical) 30%, transparent); background: color-mix(in oklab, var(--critical) 10%, transparent); color: var(--critical); }"
+    },
+    {
+      "name": "Warning Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Status pill in the warning tone. Always carries words.",
+      "html": "<span class=\"ds-badge-warning\">Medium risk</span>",
+      "css": ".ds-badge-warning { font-family: 'Geist Variable', sans-serif; display: inline-flex; align-items: center; height: 20px; box-sizing: border-box; padding: 2px 8px; font-size: 12px; font-weight: 500; white-space: nowrap; border-radius: 26px; border: 1px solid color-mix(in oklab, var(--warning) 30%, transparent); background: color-mix(in oklab, var(--warning) 10%, transparent); color: var(--warning); }"
+    },
+    {
+      "name": "Good Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "Status pill in the good tone. Always carries words.",
+      "html": "<span class=\"ds-badge-good\">Low risk</span>",
+      "css": ".ds-badge-good { font-family: 'Geist Variable', sans-serif; display: inline-flex; align-items: center; height: 20px; box-sizing: border-box; padding: 2px 8px; font-size: 12px; font-weight: 500; white-space: nowrap; border-radius: 26px; border: 1px solid color-mix(in oklab, var(--good) 30%, transparent); background: color-mix(in oklab, var(--good) 10%, transparent); color: var(--good); }"
+    },
+    {
+      "name": "Search Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Text field with a hairline border and faint fill.",
+      "html": "<input class=\"ds-input\" type=\"search\" aria-label=\"Search findings\" placeholder=\"Search key or reason\">",
+      "css": ".ds-input { font-family: 'Geist Variable', sans-serif; height: 32px; width: 240px; box-sizing: border-box; padding: 4px 10px; font-size: 14px; color: var(--foreground); background: color-mix(in oklab, var(--input) 30%, transparent); border: 1px solid var(--input); border-radius: 10px; transition: color 150ms, border-color 150ms; } .ds-input::placeholder { color: var(--muted-foreground); } .ds-input:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }"
+    },
+    {
+      "name": "Sidebar Item",
+      "kind": "nav",
+      "description": "Current page in the sidebar, with a count badge.",
+      "html": "<a class=\"ds-nav\" href=\"#\" aria-current=\"page\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\"/><path d=\"M2 12h20\"/></svg><span>Findings</span><span class=\"ds-nav-count\">2</span></a>",
+      "css": ".ds-nav { font-family: 'Geist Variable', sans-serif; display: flex; align-items: center; gap: 8px; width: 240px; height: 32px; box-sizing: border-box; padding: 8px; font-size: 14px; font-weight: 500; text-decoration: none; color: var(--sidebar-accent-foreground); background: var(--sidebar-accent); border-radius: 8px; } .ds-nav:hover { background: var(--sidebar-accent); } .ds-nav:focus-visible { outline: 2px solid var(--sidebar-ring); } .ds-nav:active { background: var(--sidebar-accent); } .ds-nav-count { margin-left: auto; padding: 0 6px; font-size: 12px; font-variant-numeric: tabular-nums; border-radius: 999px; color: var(--primary); background: color-mix(in oklab, var(--primary) 15%, transparent); }"
+    },
+    {
+      "name": "KPI Tile",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Label, large tabular number and a status sub-line.",
+      "html": "<a class=\"ds-kpi\" href=\"#\"><span class=\"ds-kpi-label\">Needs attention</span><span class=\"ds-kpi-value\">2</span><span class=\"ds-kpi-sub\">needs review</span></a>",
+      "css": ".ds-kpi { font-family: 'Geist Variable', sans-serif; background: var(--card); color: var(--card-foreground); border-radius: 14px; box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent); display: grid; gap: 8px; width: 240px; box-sizing: border-box; padding: 16px 20px; text-decoration: none; transition: background-color 150ms; } .ds-kpi:hover { background: color-mix(in oklab, var(--accent) 40%, var(--card)); } .ds-kpi:focus-visible { outline: 2px solid var(--ring); } .ds-kpi-label { font-size: 14px; color: var(--muted-foreground); } .ds-kpi-value { font-size: 30px; line-height: 36px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; } .ds-kpi-sub { font-size: 12px; color: var(--critical); }"
+    },
+    {
+      "name": "Finding Row",
+      "kind": "custom",
+      "description": "Entity icon, monospace identifier, one-line summary and risk.",
+      "html": "<a class=\"ds-row\" href=\"#\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\"/><path d=\"M2 12h20\"/></svg><span class=\"ds-row-main\"><span class=\"ds-row-key\">192.0.2.15</span><span class=\"ds-row-sum\">Outbound SSH alerts, one source unexplained</span></span><span class=\"ds-row-risk\">Medium risk</span></a>",
+      "css": ".ds-row { font-family: 'Geist Variable', sans-serif; display: flex; align-items: center; gap: 12px; width: 460px; box-sizing: border-box; padding: 10px 12px; text-decoration: none; color: var(--muted-foreground); background: var(--card); border-radius: 8px; } .ds-row:hover, .ds-row:active { background: color-mix(in oklab, var(--accent) 50%, var(--card)); } .ds-row:focus-visible { outline: 2px solid var(--ring); } .ds-row-main { display: grid; flex: 1; min-width: 0; } .ds-row-key { font-family: 'Geist Mono Variable', ui-monospace, monospace; font-size: 14px; color: var(--foreground); } .ds-row-sum { font-size: 12px; } .ds-row-risk { padding: 2px 8px; font-size: 12px; font-weight: 500; border-radius: 26px; border: 1px solid color-mix(in oklab, var(--warning) 30%, transparent); background: color-mix(in oklab, var(--warning) 10%, transparent); color: var(--warning); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Well-Kept Rack",
+    "overview": "A well-kept rack is orderly, labelled and homelab-native. Every unit sits on the same rails, every cable has a tag, and the one amber light is easy to find because the rest is in order. For this dashboard that means density without clutter, strict alignment, and machine identifiers treated as first-class labels.\n\n**Status: incumbent, due for replacement.** This file records the look that ships today: close to stock shadcn/ui (the `radix-nova` style) in neutral greys, with one blue accent and Geist. It is dark by default with a light theme. The North Star is the direction for what comes next; the current look only partly achieves it. Small refinements should match the values here so the dashboard stays consistent until then. A redesign should treat them as evidence, not as rules to preserve.\n\nWhat already fits the North Star: monospace identifiers, compact 28–32px controls, the findings table, tabular numerals, and colour that mostly means status. What does not: generic card stacks, loose alignment between cards, and little that says \"network equipment\" rather than \"any SaaS dashboard\".",
+    "keyCharacteristics": [
+      "Neutral grey surfaces separated by lightness and hairlines, not shadow",
+      "One blue accent, plus four status colours with fixed meanings",
+      "Geist for language, Geist Mono for machine identifiers",
+      "Compact controls and 14px body text",
+      "Very little motion"
+    ],
+    "rules": [
+      {
+        "name": "The Label Beside the Light Rule",
+        "body": "A status colour always comes with words, such as \"Medium risk\" or \"Syslog listening\". Colour is never the only signal.",
+        "section": "colors"
+      },
+      {
+        "name": "The 4.5:1 Rule",
+        "body": "Text meets a contrast ratio of at least 4.5:1 against what is actually behind it, including its own tint.",
+        "section": "colors"
+      },
+      {
+        "name": "The Cable Tag Rule",
+        "body": "Anything the operator might copy, grep or match against the UniFi console is set in Geist Mono. Human language, including client names in the findings table, is Geist.",
+        "section": "typography"
+      }
+    ],
+    "dos": [
+      "**Do** match these values in small fixes, so the dashboard stays consistent until it is redesigned.",
+      "**Do** set IPs, MACs, signatures and commands in Geist Mono.",
+      "**Do** pair every status colour with words.",
+      "**Do** check new text against 4.5:1 in both themes, including text on its own tint.",
+      "**Do** use the shared tones in `src/lib/tone.ts` and the tokens in `src/index.css`.",
+      "**Do** use tabular numerals wherever numbers are compared or change in place."
+    ],
+    "donts": [
+      "**Don't** treat the stock shadcn/ui look as brand identity. A redesign may replace its colours, type, shapes and layout.",
+      "**Don't** copy the pairs listed under Known gaps into new work.",
+      "**Don't** use a status colour as decoration.",
+      "**Don't** put shadows on resting surfaces.",
+      "**Don't** add a second styling system or a separate stylesheet beside Tailwind and `src/index.css`."
+    ]
+  }
+}
