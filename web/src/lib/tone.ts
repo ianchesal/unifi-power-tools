@@ -7,10 +7,3 @@ export const TONE_BADGE: Record<Tone, string> = {
   critical: 'border-critical/30 bg-critical/10 text-critical',
   muted: 'border-border bg-muted text-muted-foreground',
 };
-
-export const TONE_DOT: Record<Tone, string> = {
-  good: 'bg-good',
-  warning: 'bg-warning',
-  critical: 'bg-critical',
-  muted: 'bg-muted-foreground',
-};

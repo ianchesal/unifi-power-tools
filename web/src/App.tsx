@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { ApiError, checkSession, logout, onUnauthorized } from '@/api';
 import { AdminPage } from '@/pages/AdminPage';
+import { FindingPage } from '@/pages/FindingPage';
 import { FindingsPage } from '@/pages/FindingsPage';
 import { LoginPage, StartupError } from '@/pages/LoginPage';
-import { OverviewPage } from '@/pages/OverviewPage';
 import { PlaybookPage } from '@/pages/PlaybookPage';
+import { TodayPage } from '@/pages/TodayPage';
+import { TrendsPage } from '@/pages/TrendsPage';
 import { AppShell } from '@/shell/AppShell';
 
 export default function App() {
@@ -37,9 +39,10 @@ export default function App() {
   return (
     <Routes>
       <Route element={<AppShell onSignOut={() => logout().finally(() => setSignedIn(false))} />}>
-        <Route index element={<OverviewPage />} />
+        <Route index element={<TodayPage />} />
         <Route path="findings" element={<FindingsPage />} />
-        <Route path="findings/:id" element={<FindingsPage />} />
+        <Route path="findings/:id" element={<FindingPage />} />
+        <Route path="trends" element={<TrendsPage />} />
         <Route path="playbook" element={<PlaybookPage />} />
         <Route path="admin" element={<AdminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

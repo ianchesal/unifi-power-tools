@@ -211,6 +211,7 @@ describe('findings API', () => {
     const res = await request(appFor(db)).get('/api/findings-summary');
     expect(res.body).toEqual({
       attention: 2,
+      last_event_at: null,
       triaging: 1,
       closed_last_7d: { rule: 1, ai: 1, human: 0, system: 0 },
     });

@@ -3,6 +3,7 @@ import { fetchJson } from '@/api';
 import { Badge } from '@/components/ui/badge';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useRefresh } from '@/lib/refresh';
 import { useLatest } from '@/lib/useLatest';
 import { TONE_BADGE } from '@/lib/tone';
 
@@ -25,7 +26,8 @@ interface StoredEvent {
 const UNIFI_REFERENCE_RE = /(?:^|\s)UNIFIreference=(\S+)/;
 
 export function RawEvents({ findingId }: { findingId: number }) {
-  const { data, error } = useLatest(() => fetchJson<StoredEvent[]>(`/api/findings/${findingId}/activity`), [findingId]);
+  const { key } = useRefresh();
+  const { data, error } = useLatest(() => fetchJson<StoredEvent[]>(`/api/findings/${findingId}/activity`), [findingId, key]);
 
   if (error) return <p className="text-sm text-destructive">{error}</p>;
   if (!data) return <Skeleton className="h-32" />;
@@ -62,7 +64,7 @@ export function RawEvents({ findingId }: { findingId: number }) {
               <Collapsible className="w-full">
                 <CollapsibleTrigger className="text-xs text-muted-foreground hover:text-foreground">Raw CEF</CollapsibleTrigger>
                 <CollapsibleContent>
-                  <pre className="mt-2 overflow-x-auto rounded bg-muted p-2 font-mono text-[11px] whitespace-pre-wrap break-all">{e.raw}</pre>
+                  <pre className="mt-2 overflow-x-auto rounded bg-muted p-2 font-mono text-xs whitespace-pre-wrap break-all">{e.raw}</pre>
                 </CollapsibleContent>
               </Collapsible>
             </div>

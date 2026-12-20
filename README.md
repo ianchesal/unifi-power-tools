@@ -20,12 +20,12 @@ It replaces three earlier projects, now archived: `unifi-siem-sink`,
 `unifi-mcp-server` and `unifi-siem-lens`. Upgrading from those? See
 [Migrating from the three services](#migrating-from-the-three-services).
 
-![UniFi Power Tools dashboard overview: sidebar navigation, triage KPI tiles (needs attention, AI queue, closed in 7 days, 24h events), the AI queue callout with its copy-command button, the Needs attention list with risk badges, and event trend charts. Demo data only.](docs/images/dashboard.png)
+![The Today page: three findings that need the operator, with the first one open. The AI verdict and what to do sit beside a table of measured results, each against its usual range, with the Handled and Not a concern buttons beneath. Demo data only.](docs/images/dashboard.png)
 
 <details>
 <summary>More screenshots</summary>
 
-![A finding open in the side drawer: entity and priority, the AI analysis with its risk badge, recommended action and relied-on playbook entry, the Handled and Not a concern actions, and the History tab. Demo data only.](docs/images/finding-drawer.png)
+![A finding on its own page in the dark theme, with its verdict, measured results and activity since the verdict. Demo data only.](docs/images/finding.png)
 
 ![The Ctrl+K command palette searching findings by IP. Demo data only.](docs/images/command-palette.png)
 
@@ -375,8 +375,9 @@ client at it. Each run ends by reviewing your recent decisions and proposing
 changes to those entries, even when the queue is empty.
 
 **Interactively:** run `/mcp__unifi-power-tools__triage` in a Claude Code
-session that has the service configured. The dashboard's overview has a button
-that copies the command, and so does its command palette (⌘K / Ctrl+K).
+session that has the service configured. When findings are waiting, the
+dashboard's Today page has a button that copies the command. The command palette
+(⌘K / Ctrl+K) always has one.
 
 **On a schedule:** run it non-interactively from cron on the machine where you
 use Claude Code, at most once a day. The run handles up to 25 queued findings

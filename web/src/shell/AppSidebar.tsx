@@ -1,4 +1,4 @@
-import { BookOpen, LayoutDashboard, LogOut, Moon, Settings, ShieldAlert, ShieldCheck, Sun } from 'lucide-react';
+import { BookOpen, CalendarCheck, ChartLine, LogOut, Moon, Settings, ShieldAlert, ShieldCheck, Sun } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router';
@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/sidebar';
 import { healthLabel, useHealth } from '@/lib/health';
 import { useRefresh } from '@/lib/refresh';
-import { TONE_DOT } from '@/lib/tone';
+import type { Tone } from '@/lib/findingLogic';
 import { cn } from '@/lib/utils';
 import type { FindingsSummary, PlaybookProposal } from '@/types';
 
@@ -35,9 +35,13 @@ function useNavCounts(refreshKey: number) {
   return { attention, proposals };
 }
 
+// The sidebar is dark in both themes, so its dots don't follow the page's.
+const NAV_DOT: Record<Tone, string> = { good: 'bg-[#7fd6a6]', warning: 'bg-[#ffb573]', critical: 'bg-[#ff9c94]', muted: 'bg-[#adb1b6]' };
+
 const NAV = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
+  { to: '/', label: 'Today', icon: CalendarCheck, end: true },
   { to: '/findings', label: 'Findings', icon: ShieldAlert, count: 'attention' },
+  { to: '/trends', label: 'Trends', icon: ChartLine },
   { to: '/playbook', label: 'Playbook', icon: BookOpen, count: 'proposals' },
   { to: '/admin', label: 'Admin', icon: Settings },
 ] as const;
@@ -53,12 +57,12 @@ export function AppSidebar({ onSignOut }: { onSignOut: () => void }) {
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <div className="flex items-center gap-2 px-1 py-1.5">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
             <ShieldCheck className="size-4" />
           </div>
           <div className="grid leading-tight group-data-[collapsible=icon]:hidden">
             <span className="text-sm font-semibold">Power Tools</span>
-            <span className="text-xs text-muted-foreground">UniFi security</span>
+            <span className="text-xs text-sidebar-foreground/75">UniFi security</span>
           </div>
         </div>
       </SidebarHeader>
@@ -77,7 +81,7 @@ export function AppSidebar({ onSignOut }: { onSignOut: () => void }) {
                             <item.icon />
                             <span>{item.label}</span>
                             {n ? (
-                              <span className="ml-auto rounded-full bg-primary/15 px-1.5 text-xs font-medium tabular-nums text-primary">
+                              <span className="ml-auto text-sm font-semibold tabular-nums">
                                 {n}
                               </span>
                             ) : null}
@@ -96,8 +100,8 @@ export function AppSidebar({ onSignOut }: { onSignOut: () => void }) {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton tooltip={health.text} className="cursor-default hover:bg-transparent">
-              <span className={cn('mx-1 size-2 shrink-0 rounded-full', TONE_DOT[health.tone])} />
-              <span className="text-muted-foreground">{health.text}</span>
+              <span className={cn('mx-1 size-2 shrink-0 rounded-full', NAV_DOT[health.tone])} />
+              <span>{health.text}</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>

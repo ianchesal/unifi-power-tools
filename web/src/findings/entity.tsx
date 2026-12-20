@@ -13,6 +13,12 @@ export const ENTITY_LABEL: Record<EntityType, string> = {
   client: 'Client',
 };
 
+// A signature's key is `category|signature`; the signature alone names it.
+export function entityHeading(f: Finding): string {
+  if (f.entity_type !== 'signature') return entityName(f);
+  return f.entity_key.slice(f.entity_key.indexOf('|') + 1) || f.entity_key;
+}
+
 // What a person calls this finding: a client's name when known, else its key.
 export function entityName(f: Finding): string {
   return f.display_name ?? f.entity_key;

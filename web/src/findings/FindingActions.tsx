@@ -59,32 +59,32 @@ export function FindingActions({ finding, onChanged }: { finding: Finding; onCha
       <div className="flex flex-wrap gap-2">
         {finding.status === 'attention' ? (
           <>
-            <Button variant={noting === 'handled' ? 'default' : 'outline'} size="sm" disabled={busy} onClick={() => start('handled')}>
+            <Button size="lg" variant={noting === 'not_concern' ? 'outline' : 'default'} disabled={busy} onClick={() => start('handled')}>
               Handled
             </Button>
-            <Button variant={noting === 'not_concern' ? 'default' : 'outline'} size="sm" disabled={busy} onClick={() => start('not_concern')}>
+            <Button size="lg" variant={noting === 'not_concern' ? 'default' : 'outline'} disabled={busy} onClick={() => start('not_concern')}>
               Not a concern
             </Button>
           </>
         ) : (
-          <Button variant={noting === 'reopen' ? 'destructive' : 'outline'} size="sm" disabled={busy} onClick={() => start('reopen')}>
+          <Button size="lg" variant={noting === 'reopen' ? 'destructive' : 'outline'} disabled={busy} onClick={() => start('reopen')}>
             This was wrong
           </Button>
         )}
         {showReanalyze && (
-          <Button variant="secondary" size="sm" className="ml-auto" disabled={busy} onClick={reanalyze}>
+          <Button size="lg" variant="outline" className="ml-auto" disabled={busy} onClick={reanalyze}>
             Re-analyze
           </Button>
         )}
       </div>
       {noting && (
         <div className="grid gap-2">
-          <Textarea autoFocus rows={3} placeholder={NOTE[noting].placeholder} value={note} onChange={(e) => setNote(e.target.value)} />
+          <Textarea autoFocus aria-label={NOTE[noting].placeholder} rows={3} placeholder={NOTE[noting].placeholder} value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="flex justify-end gap-2">
-            <Button variant="ghost" size="sm" disabled={busy} onClick={() => setNoting(null)}>
+            <Button size="lg" variant="ghost" disabled={busy} onClick={() => setNoting(null)}>
               Cancel
             </Button>
-            <Button size="sm" disabled={busy || (NOTE[noting].required && !note.trim())} onClick={confirm}>
+            <Button size="lg" disabled={busy || (NOTE[noting].required && !note.trim())} onClick={confirm}>
               Confirm
             </Button>
           </div>

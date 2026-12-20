@@ -51,7 +51,7 @@ function ProposalCard({ proposal, reload }: { proposal: PlaybookProposal; reload
         )}
         {evidence.length > 0 && (
           <div className="grid gap-1.5">
-            <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Evidence</span>
+            <span className="text-sm font-medium text-muted-foreground">Evidence</span>
             <ul className="grid gap-1 text-sm">
               {evidence.map((f) => (
                 <li key={f.id}>

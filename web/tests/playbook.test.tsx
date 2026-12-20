@@ -149,7 +149,7 @@ test('an empty registry names HOMELAB_SERVICES_PATH', async () => {
   expect(await screen.findByText('HOMELAB_SERVICES_PATH')).toBeInTheDocument();
 });
 
-test('evidence findings link to the finding drawer', async () => {
+test('evidence findings link to the finding page', async () => {
   renderPlaybook('/playbook', [
     proposal({ evidence_findings: [{ id: 5, entity_type: 'source_ip', entity_key: '192.0.2.5', status: 'closed' }] }),
   ]);

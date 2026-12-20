@@ -87,6 +87,39 @@ export interface FindingsSummary {
   attention: number;
   triaging: number;
   closed_last_7d: Record<ClosedBy, number>;
+  last_event_at: string | null;
+}
+
+export interface Measurement {
+  key: 'events' | 'unblocked' | 'top_counterpart' | 'counterparts' | 'destinations' | 'ports';
+  subject: string | null;
+  value: number;
+  usual: { min: number; max: number } | null;
+  flag: 'high' | 'above' | 'usual' | 'below' | null;
+}
+
+export interface NamedCount {
+  value: string;
+  count: number;
+  name: string | null;
+}
+
+export interface ActivitySummary {
+  total: number;
+  by_action: Record<string, number>;
+}
+
+// GET /api/findings/:id/evidence: the measurements behind a verdict.
+export interface Evidence {
+  at: 'verdict' | 'now';
+  // Null when no events are left to measure.
+  window: { since: string; until: string } | null;
+  history_days: number;
+  measurements: Measurement[];
+  top: { counterparts: NamedCount[]; destinations: NamedCount[]; ports: { value: number; count: number }[] };
+  since_verdict: { since: string; total: number; unblocked: number; top_counterparts: NamedCount[] } | null;
+  recheck: { before: ActivitySummary; after: ActivitySummary } | null;
+  known_client: { name: string; network: string } | null;
 }
 
 // A pending row from GET /api/analysis-requests (joined with its finding).

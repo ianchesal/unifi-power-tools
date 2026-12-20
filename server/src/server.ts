@@ -127,7 +127,7 @@ export function createApp(deps: AppDeps, config: Config) {
   app.use('/api', requireJsonOnWrites);
 
   app.use('/api', createEventsRouter(eventsDb));
-  app.use('/api', createFindingsRouter(lensDb, eventsDb));
+  app.use('/api', createFindingsRouter(lensDb, eventsDb, homelabServices));
   app.use('/api', createAnalysisRequestsRouter(lensDb));
   app.use('/api/playbook', createPlaybookRouter(lensDb, homelabServices));
 

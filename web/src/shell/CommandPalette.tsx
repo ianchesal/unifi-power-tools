@@ -1,7 +1,8 @@
 import {
   BookOpen,
   ClipboardCopy,
-  LayoutDashboard,
+  CalendarCheck,
+  ChartLine,
   ListChecks,
   LogOut,
   Moon,
@@ -72,10 +73,11 @@ export function CommandPaletteProvider({ onSignOut, children }: { onSignOut: () 
   const go = (to: string) => () => navigate(to);
   const items: StaticItem[] = useMemo(
     () => [
-      { group: 'Navigate', label: 'Overview', icon: LayoutDashboard, run: go('/') },
+      { group: 'Navigate', label: 'Today', icon: CalendarCheck, run: go('/') },
       { group: 'Navigate', label: 'Findings', icon: ShieldAlert, run: go('/findings') },
       { group: 'Navigate', label: 'Findings: triaging', icon: ListChecks, run: go('/findings?tab=triaging') },
       { group: 'Navigate', label: 'Findings: closed', icon: ListChecks, run: go('/findings?tab=closed') },
+      { group: 'Navigate', label: 'Trends', icon: ChartLine, run: go('/trends') },
       { group: 'Navigate', label: 'Playbook', icon: BookOpen, run: go('/playbook') },
       { group: 'Navigate', label: 'Playbook: proposals', icon: BookOpen, run: go('/playbook?tab=proposals') },
       { group: 'Navigate', label: 'Admin', icon: Settings, run: go('/admin') },

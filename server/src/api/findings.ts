@@ -9,6 +9,7 @@ import {
   eventsForClientMac,
   eventsForSignature,
   eventsForSourceIp,
+  lastEventAt,
   latestClientNames,
 } from '../db/eventQueries.js';
 import type { EventsDb } from '../db/eventsDb.js';
@@ -21,6 +22,8 @@ import {
   listFindings,
 } from '../db/findingsStore.js';
 import type { LensDb } from '../db/lensDb.js';
+import type { HomelabRegistry } from '../enrichment/homelabServices.js';
+import { buildEvidence } from './evidence.js';
 
 const VIEWS = ['open', 'attention', 'triaging', 'closed', 'all'] as const;
 const CLOSED_BYS = ['rule', 'ai', 'human', 'system'] as const;
@@ -61,7 +64,11 @@ export function withDisplayNames(
   );
 }
 
-export function createFindingsRouter(lensDb: LensDb, eventsDb: EventsDb): Router {
+export function createFindingsRouter(
+  lensDb: LensDb,
+  eventsDb: EventsDb,
+  homelabServices: HomelabRegistry = {}
+): Router {
   const router = Router();
 
   // Attaches each finding's latest answered analysis (the store already leaves
@@ -112,12 +119,23 @@ export function createFindingsRouter(lensDb: LensDb, eventsDb: EventsDb): Router
     });
   });
 
+  // The counts matter more than this timestamp, so a failed lookup is null.
+  function lastEvent(): string | null {
+    try {
+      return lastEventAt(eventsDb);
+    } catch (err) {
+      console.error('Last event lookup failed:', err);
+      return null;
+    }
+  }
+
   router.get('/findings-summary', (_req, res) => {
     const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
     res.json({
       attention: countFindings(lensDb, { view: 'attention' }),
       triaging: countFindings(lensDb, { view: 'triaging' }),
       closed_last_7d: closedCountsSince(lensDb, since),
+      last_event_at: lastEvent(),
     });
   });
 
@@ -128,6 +146,18 @@ export function createFindingsRouter(lensDb: LensDb, eventsDb: EventsDb): Router
       return;
     }
     res.json(listHistory(lensDb, id));
+  });
+
+  // The measurements behind a verdict, read-only (see api/evidence.ts).
+  router.get('/findings/:id/evidence', (req, res) => {
+    const finding = getFindingById(lensDb, Number(req.params.id));
+    if (!finding) {
+      res.status(404).json({ error: 'finding not found' });
+      return;
+    }
+    res.json(
+      buildEvidence({ lensDb, eventsDb, homelabServices }, finding, new Date().toISOString())
+    );
   });
 
   // Shared error mapping for the three state-changing POSTs.
