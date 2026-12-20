@@ -41,7 +41,7 @@ export function mockApi(routes: Record<string, Handler>): { calls: Call[]; set: 
 export const SHELL_ROUTES: Record<string, Handler> = {
   '/api/auth/session': { ok: true },
   '/health': { status: 'ok', syslog: { bound: true, droppedMessages: 0 }, eventsDb: 'ok' },
-  '/api/findings-summary': { attention: 2, triaging: 1, closed_last_7d: { rule: 1, ai: 2, human: 0, system: 0 } },
+  '/api/findings-summary': { attention: 2, triaging: 1, closed_last_7d: { rule: 1, ai: 2, human: 0, system: 0 }, last_event_at: null },
   '/api/playbook/proposals': [],
   '/api/playbook': { entries: [], registry: {} },
   '/api/queue': { count: 0, oldest_created_at: null, last_answered_at: null },

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Route, Routes, useLocation } from 'react-router';
+import { Link, Route, Routes, useLocation } from 'react-router';
+import { FindingPage } from '@/pages/FindingPage';
 import { FindingsPage } from '@/pages/FindingsPage';
 import type { Finding } from '@/types';
 import { SHELL_ROUTES, mockApi } from './fixtures/api';
@@ -17,7 +18,7 @@ function renderFindings(path = '/findings') {
     <>
       <Routes>
         <Route path="/findings" element={<FindingsPage />} />
-        <Route path="/findings/:id" element={<FindingsPage />} />
+        <Route path="/findings/:id" element={<FindingPage />} />
       </Routes>
       <Where />
     </>,
@@ -96,38 +97,59 @@ test('each tab has its own empty state', async () => {
   expect(await screen.findByText('Nothing waiting on triage.')).toBeInTheDocument();
 });
 
-test('a /findings/:id URL opens the drawer; closing it keeps the filters', async () => {
-  mockApi({
-    ...SHELL_ROUTES,
-    '/api/findings': page([makeFinding({ id: 9 })]),
-    '/api/findings/9/history': [],
-  });
+test('a /findings/:id URL opens its own page; going back keeps the filters', async () => {
+  mockApi({ ...SHELL_ROUTES, '/api/findings': [makeFinding({ id: 9 })] });
   renderFindings('/findings/9?tab=attention&q=192');
-  const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).getByText('Finding #9 · attention')).toBeInTheDocument();
-  await userEvent.keyboard('{Escape}');
-  await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(/^\/findings\?tab=attention&q=192$/));
+  expect(await screen.findByRole('article', { name: '192.0.2.10' })).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('link', { name: 'All findings' }));
+  expect(screen.getByTestId('where')).toHaveTextContent(/^\/findings\?tab=attention&q=192$/);
 });
 
-test('final-I1: after an action on a looked-up finding, the drawer shows its new state', async () => {
+test('a missing finding says so', async () => {
+  mockApi({ ...SHELL_ROUTES, '/api/findings': [] });
+  renderFindings('/findings/42');
+  expect(await screen.findByText(/Finding not found/)).toBeInTheDocument();
+});
+
+test('final-I1: after an action, the page shows the new state', async () => {
   let status: 'closed' | 'triaging' = 'closed';
-  const f42 = () => makeFinding({ id: 42, entity_key: 'looked-up', status, closed_by: status === 'closed' ? 'ai' : null });
   mockApi({
     ...SHELL_ROUTES,
     '/api/findings': (_b: unknown, url: URL) =>
-      url.searchParams.has('limit') ? page([]) : url.searchParams.get('view') === status ? [f42()] : [],
-    '/api/findings/42/history': [],
+      url.searchParams.get('view') === status
+        ? [makeFinding({ id: 42, status, closed_by: status === 'closed' ? 'ai' : null })]
+        : [],
     'POST /api/findings/42/reanalyze': () => {
       status = 'triaging';
       return { ok: true };
     },
   });
   renderFindings('/findings/42');
-  const dialog = await screen.findByRole('dialog');
-  expect(await within(dialog).findByText('Finding #42 · closed')).toBeInTheDocument();
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Re-analyze' }));
-  expect(await within(dialog).findByText('Finding #42 · triaging')).toBeInTheDocument();
-  expect(within(dialog).queryByRole('button', { name: 'Re-analyze' })).toBeNull();
+  await userEvent.click(await screen.findByRole('button', { name: 'Re-analyze' }));
+  expect(await screen.findByText(/Waiting for an AI analysis/)).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Re-analyze' })).toBeNull();
+});
+
+test('final-M1: moving to another finding never shows the previous one', async () => {
+  let slow = false;
+  mockApi({
+    ...SHELL_ROUTES,
+    '/api/findings': () => (slow ? new Promise(() => {}) : [makeFinding({ id: 12, entity_key: 'first-finding' })]),
+  });
+  renderPage(
+    <>
+      <Link to="/findings/87">next</Link>
+      <Routes>
+        <Route path="/findings/:id" element={<FindingPage />} />
+      </Routes>
+    </>,
+    '/findings/12'
+  );
+  await screen.findByRole('article', { name: 'first-finding' });
+  slow = true;
+  await userEvent.click(screen.getByRole('link', { name: 'next' }));
+  await waitFor(() => expect(screen.queryByText('first-finding')).toBeNull());
+  expect(screen.queryByRole('button', { name: 'Handled' })).toBeNull();
 });
 
 test('final-M5: a triaging row does not show its old risk as current', async () => {

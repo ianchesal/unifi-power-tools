@@ -68,7 +68,7 @@ UniFi client's TLS-skip `Agent`.
 
 Two npm workspaces: `server/` (Node/TS, Express, MCP SDK) and `web/`
 (React 19, Vite, Tailwind v4, shadcn/ui on Radix, Recharts via shadcn's chart
-wrapper, plus Sonner toasts, Vaul drawer, cmdk palette and NumberFlow). In production the server serves the built dashboard
+wrapper, plus Sonner toasts and a cmdk palette). In production the server serves the built dashboard
 (`web/dist`) statically alongside its own API and MCP endpoint — one
 process, `server/src/server.ts`'s static/SPA-fallback middleware is
 registered *after* the `/api`, `/mcp`, `/health` and `/ready` routes so it
@@ -85,13 +85,23 @@ shadcn components are generated into `web/src/components/ui/` (`components.json`
 preset `radix-nova`); edit them only for tokens. Theme tokens, including the
 status colours `--critical/--warning/--good/--info`, live in `web/src/index.css`;
 there is no other stylesheet. Pages (`src/pages/`) sit in a sidebar shell
-(`src/shell/`) under `react-router`: `/`, `/findings`, `/findings/:id` (the finding
-drawer; no single-finding API exists, so `findFindingById` searches attention →
-triaging → closed), `/playbook` (`?tab=`, `#entry-N`), `/admin`
+(`src/shell/`) under `react-router`: `/` (Today: the first finding needing the
+operator, opened in place, or `AllClear`), `/findings`, `/findings/:id` (no
+single-finding API exists, so `findFindingById` searches attention → triaging →
+closed), `/trends`, `/playbook` (`?tab=`, `#entry-N`), `/admin`
 (`?confirm=backfill` opens, never runs, the backfill). Logic with rules worth
 testing lives in `src/lib/` (`findingLogic.ts`'s `hasCurrentRecommendation` is the
 stale-recommendation rule). One `RefreshProvider` key drives every refetch;
-action results are Sonner toasts.
+action results are Sonner toasts. Today and `/findings/:id` share
+`findings/FindingView.tsx`; `web/DESIGN.md` is the design reference.
+
+`GET /api/findings/:id/evidence` (`server/src/api/evidence.ts`) backs the results
+table: the 24h up to the finding's last event before its verdict, against its own
+previous 14 days (no range below 7 days of history), and activity since the verdict
+separately. It is recomputed from `events.db`, not read from the stored AI bundle,
+whose `firewallSummary` must never reach the dashboard. The page states counts and
+never judges whether they support the verdict. Keep "events" out of `/api` paths:
+ad blockers filter it.
 
 ### Two SQLite databases
 

@@ -3,6 +3,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { relativeTime } from '@/format';
 import { useLatest } from '@/lib/useLatest';
 import { cn } from '@/lib/utils';
+import { CLOSED_BY_LABEL } from './labels';
 import type { ClosedBy, Finding, HistoryEntry } from '@/types';
 
 const ACTOR_DOT: Record<ClosedBy, string> = {
@@ -24,9 +25,9 @@ export function HistoryTimeline({ finding }: { finding: Finding }) {
     <ol className="relative grid gap-4 border-l pl-5">
       {data.map((e) => (
         <li key={e.id} className="relative">
-          <span className={cn('absolute top-1.5 -left-[25px] size-2.5 rounded-full ring-4 ring-background', ACTOR_DOT[e.actor])} />
+          <span className={cn('absolute top-1.5 -left-[25px] size-2.5 rounded-full ring-4 ring-card', ACTOR_DOT[e.actor])} />
           <div className="flex items-baseline gap-2 text-xs text-muted-foreground">
-            <span className="font-medium text-foreground uppercase">{e.actor}</span>
+            <span className="font-medium text-foreground">{CLOSED_BY_LABEL[e.actor]}</span>
             <time dateTime={e.at} title={new Date(e.at).toLocaleString()}>
               {relativeTime(e.at) ?? e.at}
             </time>

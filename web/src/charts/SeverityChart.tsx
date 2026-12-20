@@ -11,7 +11,7 @@ interface Row {
 
 const BAND_COLOR: Record<SeverityBand, string> = {
   crit: 'var(--critical)',
-  high: 'var(--chart-2)',
+  high: 'var(--critical)',
   med: 'var(--warning)',
   low: 'var(--muted-foreground)',
 };

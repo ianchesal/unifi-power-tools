@@ -25,7 +25,7 @@ export function triggerLabel(t: Trigger): string {
 // The one-line description of a finding: its current analysis, a closed
 // finding's reason, else what triggered it.
 export function findingSummary(f: Finding): string {
-  if (f.status === 'attention' && !hasCurrentRecommendation(f)) return 'Reopened — no AI recommendation yet';
+  if (f.status === 'attention' && !hasCurrentRecommendation(f)) return 'Reopened, no AI recommendation yet';
   if (f.status === 'closed' && f.closed_reason) return f.closed_reason;
   if (f.latest_analysis?.summary) return f.latest_analysis.summary;
   return f.triggers.map(triggerLabel).join(' · ') || '—';

@@ -17,7 +17,7 @@ test('the right password opens the shell', async () => {
   await userEvent.type(await screen.findByLabelText('Dashboard password'), 'pw');
   api.set('/api/auth/session', { ok: true });
   await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-  expect(await screen.findByRole('link', { name: /Overview/ })).toBeInTheDocument();
+  expect(await screen.findByRole('link', { name: /Today/ })).toBeInTheDocument();
 });
 
 test('a wrong password says so in the form', async () => {
@@ -31,7 +31,7 @@ test('a wrong password says so in the form', async () => {
 test('a 401 from any later call returns to sign-in', async () => {
   const api = mockApi(SHELL_ROUTES);
   renderApp();
-  await screen.findByRole('link', { name: /Overview/ });
+  await screen.findByRole('link', { name: /Today/ });
   api.set('/api/anything', () => [401, {}]);
   await fetchJson('/api/anything').catch(() => {});
   expect(await screen.findByLabelText('Dashboard password')).toBeInTheDocument();
@@ -48,7 +48,7 @@ test('sidebar badges show attention and pending proposal counts', async () => {
 test('theme toggle switches to light and remembers it', async () => {
   mockApi(SHELL_ROUTES);
   renderApp();
-  await screen.findByRole('link', { name: /Overview/ });
+  await screen.findByRole('link', { name: /Today/ });
   await waitFor(() => expect(document.documentElement).toHaveClass('dark'));
   await userEvent.click(screen.getByRole('button', { name: /light theme/i }));
   await waitFor(() => expect(document.documentElement).not.toHaveClass('dark'));

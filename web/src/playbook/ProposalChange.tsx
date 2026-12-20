@@ -22,12 +22,12 @@ export function ProposalChange({ proposal }: { proposal: PlaybookProposal }) {
     <div className="grid gap-2">
       {current.status === 'retired' && <p className="text-sm text-muted-foreground">This entry is retired. Accepting reactivates it.</p>}
       <div className="grid gap-3 md:grid-cols-2">
-        <div className="grid gap-2 rounded-md border border-critical/25 bg-critical/5 p-3">
-          <span className="text-xs font-medium tracking-wide text-critical uppercase">Current</span>
+        <div className="grid content-start gap-2 rounded-md border border-critical/25 bg-critical/5 p-3">
+          <span className="text-xs font-medium text-critical">Current</span>
           <EntryText title={current.title} body={current.body} />
         </div>
-        <div className="grid gap-2 rounded-md border border-good/25 bg-good/5 p-3">
-          <span className="text-xs font-medium tracking-wide text-good uppercase">Proposed</span>
+        <div className="grid content-start gap-2 rounded-md border border-good/25 bg-good/5 p-3">
+          <span className="text-xs font-medium text-good">Proposed</span>
           <EntryText title={proposal.title} body={proposal.body} />
         </div>
       </div>

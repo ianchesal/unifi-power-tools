@@ -36,7 +36,7 @@ async function openPalette() {
       <Where />
     </>
   );
-  await screen.findByRole('link', { name: /Overview/ });
+  await screen.findByRole('link', { name: /Today/ });
   await userEvent.keyboard('{Control>}k{/Control}');
   return screen.findByRole('dialog');
 }
@@ -60,7 +60,7 @@ test('typing searches findings across views, capped at 8', async () => {
   const many = (view: string) => Array.from({ length: 5 }, (_, i) => makeFinding({ id: view.length * 10 + i, entity_key: `10.0.${view}.${i}` }));
   const api = mockApi({
     ...ROUTES,
-    // Unpaged calls (the overview) get an array, as the real API does.
+    // Unpaged calls (Today) get an array, as the real API does.
     '/api/findings': (_b: unknown, url: URL) =>
       url.searchParams.has('limit') ? { items: many(url.searchParams.get('view') ?? ''), total: 5 } : [],
   });

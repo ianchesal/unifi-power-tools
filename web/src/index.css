@@ -1,19 +1,24 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
-@import "@fontsource-variable/geist-mono";
+@import "@fontsource-variable/public-sans";
+@import "@fontsource-variable/red-hat-mono";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+    /* Nothing in the app is set smaller than 14px, except bar chart labels. */
+    --text-xs: 0.875rem;
+    --text-xs--line-height: 1.25rem;
+    --font-mono: 'Red Hat Mono Variable', ui-monospace, monospace;
     --color-critical: var(--critical);
     --color-warning: var(--warning);
     --color-good: var(--good);
     --color-info: var(--info);
+    --color-band: var(--band);
+    --color-track: var(--track);
     --font-heading: var(--font-sans);
-    --font-sans: 'Geist Variable', sans-serif;
+    --font-sans: 'Public Sans Variable', sans-serif;
     --color-sidebar-ring: var(--sidebar-ring);
     --color-sidebar-border: var(--sidebar-border);
     --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -55,80 +60,84 @@
 }
 
 :root {
-    --critical: oklch(0.577 0.245 27.325);
-    --warning: oklch(0.666 0.179 58.318);
-    --good: oklch(0.596 0.145 163.225);
-    --info: oklch(0.546 0.245 262.881);
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: oklch(0.546 0.245 262.881);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: oklch(0.623 0.214 259.815);
-    --chart-1: oklch(0.546 0.245 262.881);
-    --chart-2: oklch(0.646 0.222 41.116);
-    --chart-3: oklch(0.596 0.145 163.225);
-    --chart-4: oklch(0.558 0.288 302.321);
-    --chart-5: oklch(0.769 0.188 70.08);
-    --radius: 0.625rem;
-    --sidebar: oklch(0.985 0 0);
-    --sidebar-foreground: oklch(0.145 0 0);
-    --sidebar-primary: oklch(0.546 0.245 262.881);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.97 0 0);
-    --sidebar-accent-foreground: oklch(0.205 0 0);
-    --sidebar-border: oklch(0.922 0 0);
-    --sidebar-ring: oklch(0.708 0 0);
+    --critical: #b3261e;
+    --warning: #943f00;
+    --good: #17663f;
+    --info: #3a5a7c;
+    --band: #c9cdd2;
+    --track: #f1f1f1;
+    --background: #ececeb;
+    --foreground: #17191c;
+    --card: #ffffff;
+    --popover: #ffffff;
+    --primary: #2c3036;
+    --secondary: #e7e7e6;
+    --muted: #e7e7e6;
+    --accent: #e7e7e6;
+    --destructive: #b3261e;
+    --border: #d6d7d8;
+    --input: #b4b7bb;
+    --ring: #2c3036;
+    --sidebar: #2c3036;
+    --card-foreground: #17191c;
+    --popover-foreground: #17191c;
+    --primary-foreground: #ffffff;
+    --secondary-foreground: #17191c;
+    --muted-foreground: #55595f;
+    --accent-foreground: #17191c;
+    --chart-1: #3a5a7c;
+    --chart-2: #7a4f93;
+    --chart-3: #2f7f86;
+    --chart-4: #8b6f9e;
+    --chart-5: #6b7078;
+    --sidebar-foreground: #eceef0;
+    --sidebar-primary: #eceef0;
+    --sidebar-primary-foreground: #17191c;
+    --sidebar-accent: #484c52;
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: #42464c;
+    --sidebar-ring: #ffffff;
+    --radius: 0.5rem;
 }
 
 .dark {
-    --critical: oklch(0.704 0.191 22.216);
-    --warning: oklch(0.828 0.189 84.429);
-    --good: oklch(0.765 0.177 163.223);
-    --info: oklch(0.707 0.165 254.624);
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.623 0.214 259.815);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.623 0.214 259.815);
-    --chart-1: oklch(0.707 0.165 254.624);
-    --chart-2: oklch(0.75 0.183 55.934);
-    --chart-3: oklch(0.765 0.177 163.223);
-    --chart-4: oklch(0.714 0.203 305.504);
-    --chart-5: oklch(0.828 0.189 84.429);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.623 0.214 259.815);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
+    --critical: #ff9c94;
+    --warning: #ffb573;
+    --good: #7fd6a6;
+    --info: #a9c4e0;
+    --band: #4a5057;
+    --track: #26292c;
+    --background: #111213;
+    --foreground: #eaebec;
+    --card: #1a1c1e;
+    --popover: #1f2224;
+    --primary: #d9dde2;
+    --secondary: #2b2e31;
+    --muted: #2b2e31;
+    --accent: #2b2e31;
+    --destructive: #ff9c94;
+    --border: #313437;
+    --input: #4a4e53;
+    --ring: #d9dde2;
+    --sidebar: #1b1e22;
+    --card-foreground: #eaebec;
+    --popover-foreground: #eaebec;
+    --primary-foreground: #17191c;
+    --secondary-foreground: #eaebec;
+    --muted-foreground: #adb1b6;
+    --accent-foreground: #eaebec;
+    --chart-1: #a9c4e0;
+    --chart-2: #c9a4df;
+    --chart-3: #7cc5ca;
+    --chart-4: #b9a3c8;
+    --chart-5: #9ea3aa;
+    --sidebar-foreground: #eceef0;
+    --sidebar-primary: #eceef0;
+    --sidebar-primary-foreground: #17191c;
+    --sidebar-accent: #363b41;
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: #2c3035;
+    --sidebar-ring: #ffffff;
 }
 
 @layer base {
@@ -144,4 +153,20 @@
   html {
     @apply font-sans;
     }
+}
+
+/* Recharts sets a grey fill on its labels that ignores the theme. */
+.recharts-cartesian-axis-tick-value {
+  fill: var(--muted-foreground);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

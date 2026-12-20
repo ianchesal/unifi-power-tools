@@ -11,12 +11,10 @@ import { findingSummary } from './labels';
 export function FindingsTable({
   rows,
   recheckIds,
-  selectedId,
   onOpen,
 }: {
   rows: Finding[];
   recheckIds: ReadonlySet<number>;
-  selectedId: number | null;
   onOpen: (id: number) => void;
 }) {
   return (
@@ -26,9 +24,9 @@ export function FindingsTable({
           <TableHead className="w-16">Priority</TableHead>
           <TableHead>Entity</TableHead>
           <TableHead className="hidden md:table-cell">Summary</TableHead>
-          <TableHead className="w-28">Risk</TableHead>
+          <TableHead className="sm:w-28">Risk</TableHead>
           <TableHead className="hidden md:table-cell">Status</TableHead>
-          <TableHead className="w-24 text-right">Activity</TableHead>
+          <TableHead className="hidden w-24 text-right sm:table-cell">Activity</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -40,7 +38,6 @@ export function FindingsTable({
           return (
             <TableRow
               key={f.id}
-              data-state={f.id === selectedId ? 'selected' : undefined}
               className="cursor-pointer"
               tabIndex={0}
               onClick={() => onOpen(f.id)}
@@ -54,7 +51,7 @@ export function FindingsTable({
               <TableCell>
                 <SeverityBadge score={f.severity_score} />
               </TableCell>
-              <TableCell className="max-w-56">
+              <TableCell className="max-w-36 sm:max-w-56">
                 <div className="flex items-center gap-2">
                   <Icon className="size-4 shrink-0 text-muted-foreground" aria-label={ENTITY_LABEL[f.entity_type]} />
                   <div className="min-w-0">
@@ -74,7 +71,7 @@ export function FindingsTable({
               <TableCell className="hidden md:table-cell">
                 <StatusBadges finding={f} recheck={recheckIds.has(f.id)} />
               </TableCell>
-              <TableCell className="text-right text-xs text-muted-foreground">{relativeTime(f.last_activity_at)}</TableCell>
+              <TableCell className="hidden text-right text-xs sm:table-cell text-muted-foreground">{relativeTime(f.last_activity_at)}</TableCell>
             </TableRow>
           );
         })}

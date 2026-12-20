@@ -467,3 +467,78 @@ export function clientActivitySummary(
 ): ActivitySummary {
   return summarizeWhere(db, clientWhere(mac), 'signature', sinceIso, untilIso);
 }
+
+// ---------------------------------------------------------------------------
+// Evidence for the dashboard's results table: an entity's activity per 24h,
+// counted back from an end time.
+// ---------------------------------------------------------------------------
+
+function anyEntityWhere(
+  entityType: Finding['entity_type'],
+  entityKey: string
+): { sql: string; params: string[]; counterpart: 'signature' | 'source_ip' } {
+  if (entityType === 'client') return { ...clientWhere(entityKey), counterpart: 'signature' };
+  return {
+    ...entityWhere(entityType, entityKey),
+    counterpart: entityType === 'source_ip' ? 'signature' : 'source_ip',
+  };
+}
+
+export function entityEventBounds(
+  db: EventsDb,
+  entityType: Finding['entity_type'],
+  entityKey: string,
+  untilIso: string
+): { first: string; last: string } | null {
+  const where = anyEntityWhere(entityType, entityKey);
+  const row = db.conn
+    .prepare(
+      `SELECT MIN(received_at) AS first, MAX(received_at) AS last FROM events
+       WHERE ${where.sql} AND received_at <= ?`
+    )
+    .get(...where.params, untilIso) as { first: string | null; last: string | null };
+  return row.first && row.last ? { first: row.first, last: row.last } : null;
+}
+
+export interface EntityDay {
+  // 0 is the 24h ending at untilIso, 1 the 24h before that, and so on.
+  day: number;
+  events: number;
+  unblocked: number;
+  counterparts: number;
+  destinations: number;
+  ports: number;
+  top_counterpart: number;
+}
+
+// Days without events have no row.
+export function entityDays(
+  db: EventsDb,
+  entityType: Finding['entity_type'],
+  entityKey: string,
+  sinceIso: string,
+  untilIso: string,
+  topCounterpart: string | null
+): EntityDay[] {
+  const where = anyEntityWhere(entityType, entityKey);
+  return db.conn
+    .prepare(
+      `SELECT CAST(julianday(?) - julianday(received_at) AS INTEGER) AS day,
+              COUNT(*) AS events,
+              SUM(CASE WHEN ${UNBLOCKED_IPS_SQL} THEN 1 ELSE 0 END) AS unblocked,
+              COUNT(DISTINCT NULLIF(${where.counterpart}, '')) AS counterparts,
+              COUNT(DISTINCT NULLIF(dest_ip, '')) AS destinations,
+              COUNT(DISTINCT dest_port) AS ports,
+              SUM(CASE WHEN ${where.counterpart} = ? THEN 1 ELSE 0 END) AS top_counterpart
+       FROM events WHERE ${where.sql} AND received_at >= ? AND received_at < ?
+       GROUP BY day`
+    )
+    .all(untilIso, topCounterpart, ...where.params, sinceIso, untilIso) as unknown as EntityDay[];
+}
+
+export function lastEventAt(db: EventsDb): string | null {
+  const row = db.conn.prepare('SELECT MAX(received_at) AS last FROM events').get() as {
+    last: string | null;
+  };
+  return row.last;
+}

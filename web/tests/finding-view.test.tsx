@@ -1,7 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
-import { FindingDrawer } from '@/findings/FindingDrawer';
+import { FindingView } from '@/findings/FindingView';
 import type { Finding } from '@/types';
 import { mockApi } from './fixtures/api';
 import { makeAnalysis, makeFinding } from './fixtures/finding';
@@ -9,9 +8,9 @@ import { renderPage } from './fixtures/render';
 
 const titles = new Map([[3, 'Plex on tranquility']]);
 
-function open(f: Finding, rows: Finding[] = [f], onChanged = vi.fn(), onClose = vi.fn()) {
-  renderPage(<FindingDrawer id={f.id} rows={rows} entryTitles={titles} onClose={onClose} onChanged={onChanged} />);
-  return { onChanged, onClose };
+function open(f: Finding, onChanged = vi.fn()) {
+  renderPage(<FindingView finding={f} entryTitles={titles} onChanged={onChanged} />);
+  return { onChanged };
 }
 
 const routes = { '/api/findings/1/history': [], '/api/findings/1/activity': [] };
@@ -19,23 +18,21 @@ const routes = { '/api/findings/1/history': [], '/api/findings/1/activity': [] }
 test('a current recommendation shows risk, headline, action, relied-on and reasoning', async () => {
   mockApi(routes);
   open(makeFinding({ latest_analysis: makeAnalysis({ cited_entries: '[3,8]' }) }));
-  const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).getByText('Medium risk')).toBeInTheDocument();
-  expect(within(dialog).getByRole('heading', { name: 'Outbound scan from a LAN host' })).toBeInTheDocument();
-  expect(within(dialog).getByText('Recommended action')).toBeInTheDocument();
-  expect(within(dialog).getByRole('link', { name: 'Plex on tranquility' })).toHaveAttribute('href', '/playbook#entry-3');
-  expect(within(dialog).getByRole('link', { name: 'entry #8' })).toHaveAttribute('href', '/playbook#entry-8');
-  expect(within(dialog).getByRole('button', { name: /Full reasoning/ })).toBeInTheDocument();
-  expect(within(dialog).queryByRole('button', { name: 'Re-analyze' })).toBeNull();
+  expect(screen.getByText('Medium risk')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Outbound scan from a LAN host' })).toBeInTheDocument();
+  expect(screen.getByText('What to do')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Plex on tranquility' })).toHaveAttribute('href', '/playbook#entry-3');
+  expect(screen.getByRole('link', { name: 'entry #8' })).toHaveAttribute('href', '/playbook#entry-8');
+  expect(screen.getByText('full reasoning')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Re-analyze' })).toBeNull();
 });
 
 test('a human decision after the analysis shows the fallback and Re-analyze', async () => {
   mockApi(routes);
   open(makeFinding({ last_triaged_at: '2026-11-27T12:00:00Z', latest_reopen_note: 'still scanning' }));
-  const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).getByRole('heading', { name: 'Reopened — no AI recommendation yet' })).toBeInTheDocument();
-  expect(within(dialog).getByText('“still scanning”')).toBeInTheDocument();
-  expect(within(dialog).getByRole('button', { name: 'Re-analyze' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Reopened, no AI recommendation yet' })).toBeInTheDocument();
+  expect(screen.getByText('“still scanning”')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Re-analyze' })).toBeInTheDocument();
 });
 
 test('Handled posts a close with the note and reports success', async () => {
@@ -80,8 +77,7 @@ test('a closed finding can be re-analyzed', async () => {
 test('a triaging finding has no actions', async () => {
   mockApi(routes);
   open(makeFinding({ status: 'triaging', latest_analysis: null }));
-  const dialog = await screen.findByRole('dialog');
-  expect(within(dialog).queryByRole('button', { name: /Handled|Not a concern|This was wrong|Re-analyze/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Handled|Not a concern|This was wrong|Re-analyze/ })).toBeNull();
 });
 
 test('a failed action toasts the server message and reloads the list', async () => {
@@ -93,13 +89,7 @@ test('a failed action toasts the server message and reloads the list', async () 
   expect(onChanged).toHaveBeenCalled();
 });
 
-test('a finding not in the rows is looked up; a missing one says so', async () => {
-  mockApi({ '/api/findings': [] });
-  renderPage(<FindingDrawer id={42} rows={[]} entryTitles={titles} onClose={vi.fn()} onChanged={vi.fn()} />);
-  expect(await screen.findByText('Finding not found')).toBeInTheDocument();
-});
-
-test('raw events and history load in their tabs', async () => {
+test('raw events and history are open on the page', async () => {
   mockApi({
     '/api/findings/1/history': [{ id: 1, finding_id: 1, at: '2026-11-27T09:00:00Z', kind: 'created', actor: 'system', summary: 'Created', note: null }],
     '/api/findings/1/activity': [
@@ -108,35 +98,12 @@ test('raw events and history load in their tabs', async () => {
   });
   open(makeFinding());
   expect(await screen.findByText('Created')).toBeInTheDocument();
-  await userEvent.click(screen.getByRole('tab', { name: 'Raw events' }));
   expect(await screen.findByText('192.0.2.10 → 198.51.100.1')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: /Reference/ })).toHaveAttribute('href', 'https://example.test/r');
 });
 
-test('final-I3: a triaging finding with a pending recheck says so in the drawer', async () => {
+test('final-I3: a triaging finding with a pending recheck says so on the page', async () => {
   mockApi({ ...routes, '/api/analysis-requests': [{ finding_id: 1, is_recheck: 1 }] });
   open(makeFinding({ status: 'triaging', latest_analysis: null }));
-  expect(await within(await screen.findByRole('dialog')).findByText('Recheck')).toBeInTheDocument();
-});
-
-test('final-M1: switching to a finding that must be looked up never shows the previous one', async () => {
-  mockApi({ ...routes, '/api/findings': () => new Promise(() => {}) });
-  const first = makeFinding({ id: 12, entity_key: 'first-finding' });
-  function Harness() {
-    const [id, setId] = useState(12);
-    return (
-      <>
-        <button type="button" onClick={() => setId(87)}>
-          switch
-        </button>
-        <FindingDrawer id={id} rows={[first]} entryTitles={titles} onClose={vi.fn()} onChanged={vi.fn()} />
-      </>
-    );
-  }
-  renderPage(<Harness />);
-  await screen.findAllByText('first-finding');
-  // The sheet is modal; click the trigger outside it directly.
-  (screen.getByText('switch', { selector: 'button' }) as HTMLButtonElement).click();
-  await waitFor(() => expect(screen.queryAllByText('first-finding')).toHaveLength(0));
-  expect(screen.queryByRole('button', { name: 'Handled' })).toBeNull();
+  expect(await screen.findByText('Recheck')).toBeInTheDocument();
 });
