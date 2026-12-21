@@ -1,4 +1,4 @@
-import { Search } from 'lucide-react';
+import { Check, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { fetchJson } from '@/api';
@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { CLOSED_BY_LABEL } from '@/findings/labels';
 import { FindingsTable } from '@/findings/FindingsTable';
 import type { FindingView } from '@/lib/findingLogic';
@@ -15,15 +16,23 @@ import { PAGE_SIZE, clampPage } from '@/lib/paging';
 import { useRefresh } from '@/lib/refresh';
 import { useDebounced } from '@/lib/useDebounced';
 import { useLatest } from '@/lib/useLatest';
+import { PRIORITY_FILTERS } from '@/severity';
 import { PageHeader } from '@/shell/PageHeader';
 import type { ClosedBy, Finding, FindingsSummary, PendingAnalysis } from '@/types';
 
 const TABS: { value: FindingView; label: string; empty: string }[] = [
   { value: 'attention', label: 'Needs attention', empty: 'Nothing needs your attention.' },
   { value: 'triaging', label: 'Triaging', empty: 'Nothing waiting on triage.' },
-  { value: 'closed', label: 'Closed', empty: 'No closed findings match.' },
+  { value: 'closed', label: 'Closed', empty: 'No closed findings.' },
 ];
 const ALL = 'all';
+
+// Known bands only, in display order, so a hand-edited URL can't fail the load.
+function normalizePriority(bands: string[]): string {
+  return PRIORITY_FILTERS.map((p) => p.value)
+    .filter((v) => bands.includes(v))
+    .join(',');
+}
 
 export function FindingsPage() {
   const { key } = useRefresh();
@@ -32,6 +41,7 @@ export function FindingsPage() {
   const tab = (TABS.find((t) => t.value === params.get('tab'))?.value ?? 'attention') as FindingView;
   const q = params.get('q') ?? '';
   const closedBy = (params.get('closed_by') ?? '') as ClosedBy | '';
+  const priority = normalizePriority((params.get('priority') ?? '').split(','));
   const page = Math.max(0, Number(params.get('page') ?? 0) || 0);
 
   // Changing any filter returns to the first page.
@@ -62,8 +72,9 @@ export function FindingsPage() {
     const p = new URLSearchParams({ view: tab, limit: String(PAGE_SIZE), offset: String(page * PAGE_SIZE) });
     if (q) p.set('q', q);
     if (tab === 'closed' && closedBy) p.set('closed_by', closedBy);
+    if (priority) p.set('priority', priority);
     return fetchJson<{ items: Finding[]; total: number }>(`/api/findings?${p}`);
-  }, [tab, q, closedBy, page, key]);
+  }, [tab, q, closedBy, priority, page, key]);
   const recheck = useLatest(
     () =>
       tab === 'triaging'
@@ -87,7 +98,9 @@ export function FindingsPage() {
   if (tab === 'closed' && list.data) counts.closed = total;
   const rows = list.data?.items ?? [];
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const empty = TABS.find((t) => t.value === tab)?.empty;
+  // A filtered-out list must not read as "nothing needs your attention".
+  const filtered = q !== '' || priority !== '' || (tab === 'closed' && closedBy !== '');
+  const empty = filtered ? 'No findings match these filters.' : TABS.find((t) => t.value === tab)?.empty;
 
   return (
     <>
@@ -117,6 +130,22 @@ export function FindingsPage() {
               onChange={(e) => setSearchInput(e.target.value)}
             />
           </div>
+          <ToggleGroup
+            type="multiple"
+            variant="outline"
+            spacing={0}
+            value={priority ? priority.split(',') : []}
+            onValueChange={(v) => update({ priority: normalizePriority(v) || null })}
+            aria-label="Priority"
+          >
+            {PRIORITY_FILTERS.map((p) => (
+              <ToggleGroupItem key={p.value} value={p.value}>
+                {/* The pressed fill alone is too faint to tell on from off. */}
+                <Check className="hidden group-data-[state=on]/toggle:block" aria-hidden />
+                {p.label} <span className="text-xs text-muted-foreground tabular-nums">{p.range}</span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
           {tab === 'closed' && (
             <Select value={closedBy || ALL} onValueChange={(v) => update({ closed_by: v === ALL ? null : v })}>
               <SelectTrigger aria-label="Closed by" className="w-36">
