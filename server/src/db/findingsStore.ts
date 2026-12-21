@@ -125,9 +125,22 @@ export function updateFindingState(
 
 export type FindingsView = 'open' | 'attention' | 'triaging' | 'closed' | 'all';
 
+// Priority bands the dashboard filters by. Keep the cut-offs in step with
+// severityBand in web/src/severity.ts, which colours the badges (its `crit` is
+// part of `high` here).
+const PRIORITY_BAND_SQL = {
+  high: 'severity_score >= 5',
+  medium: '(severity_score >= 3 AND severity_score < 5)',
+  low: 'severity_score < 3',
+} as const;
+export type PriorityBand = keyof typeof PRIORITY_BAND_SQL;
+export const PRIORITY_BANDS = Object.keys(PRIORITY_BAND_SQL) as PriorityBand[];
+
 export interface FindingsFilter {
   view?: FindingsView;
   closedBy?: ClosedBy;
+  // Any of these bands; empty or absent means every priority.
+  priority?: PriorityBand[];
   q?: string;
 }
 
@@ -143,6 +156,9 @@ function findingsWhereClause(opts: FindingsFilter): { where: string; params: str
   if (opts.closedBy) {
     clauses.push('closed_by = ?');
     params.push(opts.closedBy);
+  }
+  if (opts.priority?.length) {
+    clauses.push(`(${opts.priority.map((b) => PRIORITY_BAND_SQL[b]).join(' OR ')})`);
   }
   if (opts.q) {
     const like = `%${opts.q.replace(/[\\%_]/g, '\\$&')}%`;

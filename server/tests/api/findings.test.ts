@@ -95,6 +95,32 @@ describe('findings API', () => {
     expect((await request(app).get('/api/findings?closed_by=bogus')).status).toBe(400);
   });
 
+  it('?priority= keeps only the chosen bands, in rows and total; unknown band → 400', async () => {
+    const db = openLensDb(':memory:');
+    for (const score of [0, 2, 3, 4, 5, 9]) {
+      const f = applyTrigger(null, 'internal_source', 't0', 'source_ip', `192.0.2.${score}`);
+      upsertFinding(db, { ...f, severity_score: score });
+    }
+    const app = appFor(db);
+    const scores = async (priority: string) => {
+      const res = await request(app).get(`/api/findings?limit=20&priority=${priority}`);
+      expect(res.status).toBe(200);
+      expect(res.body.total).toBe(res.body.items.length);
+      return res.body.items.map((f: { severity_score: number }) => f.severity_score);
+    };
+
+    expect(await scores('high')).toEqual([9, 5]);
+    expect(await scores('medium')).toEqual([4, 3]);
+    expect(await scores('low')).toEqual([2, 0]);
+    expect(await scores('high,low')).toEqual([9, 5, 2, 0]);
+    expect(await scores('')).toHaveLength(6);
+    // The bands combine with the other filters rather than widening them.
+    const closedHigh = await request(app).get('/api/findings?view=closed&priority=high,low');
+    expect(closedHigh.body).toEqual([]);
+
+    expect((await request(app).get('/api/findings?priority=high,bogus')).status).toBe(400);
+  });
+
   it('paginates when limit/offset are passed, returning items + total', async () => {
     const db = openLensDb(':memory:');
     for (let i = 0; i < 5; i++) makeFinding(db, `10.0.0.${i}`);

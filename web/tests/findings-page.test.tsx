@@ -61,6 +61,43 @@ test('closed tab filters by who closed it', async () => {
   await waitFor(() => expect(findingsCalls(api).at(-1)?.url.searchParams.get('closed_by')).toBe('rule'));
 });
 
+const lastPriority = (api: ReturnType<typeof mockApi>) => findingsCalls(api).at(-1)?.url.searchParams.get('priority');
+
+test('priority bands combine, reset the page, and clear back to everything', async () => {
+  const api = mockApi({ ...SHELL_ROUTES, '/api/findings': page([makeFinding()], 41) });
+  renderFindings('/findings?page=1');
+  const low = await screen.findByRole('button', { name: /^Low/ });
+  const high = screen.getByRole('button', { name: /^High/ });
+  expect(lastPriority(api)).toBeNull();
+
+  await userEvent.click(low);
+  await userEvent.click(high);
+  await waitFor(() => expect(lastPriority(api)).toBe('high,low'));
+  expect(findingsCalls(api).at(-1)?.url.searchParams.get('offset')).toBe('0');
+  expect(high).toHaveAttribute('aria-pressed', 'true');
+
+  await userEvent.click(low);
+  await userEvent.click(high);
+  await waitFor(() => expect(lastPriority(api)).toBeNull());
+  expect(screen.getByTestId('where')).not.toHaveTextContent('priority');
+});
+
+test('the priority filter comes from the URL, ignores unknown bands and survives a tab change', async () => {
+  const api = mockApi({ ...SHELL_ROUTES, '/api/findings': page([]) });
+  renderFindings('/findings?priority=medium,bogus');
+  await waitFor(() => expect(lastPriority(api)).toBe('medium'));
+  await userEvent.click(await screen.findByRole('tab', { name: 'Closed' }));
+  await waitFor(() => expect(findingsCalls(api).at(-1)?.url.searchParams.get('view')).toBe('closed'));
+  expect(lastPriority(api)).toBe('medium');
+});
+
+test('an empty filtered list never claims nothing needs attention', async () => {
+  mockApi({ ...SHELL_ROUTES, '/api/findings': page([]) });
+  renderFindings('/findings?priority=high');
+  expect(await screen.findByText('No findings match these filters.')).toBeInTheDocument();
+  expect(screen.queryByText('Nothing needs your attention.')).toBeNull();
+});
+
 test('a page past the end steps back to the last page', async () => {
   const api = mockApi({ ...SHELL_ROUTES, '/api/findings': page([], 41) });
   renderFindings('/findings?tab=closed&page=3');

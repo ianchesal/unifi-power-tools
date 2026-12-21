@@ -20,6 +20,8 @@ import {
   type FindingsFilter,
   getFindingById,
   listFindings,
+  PRIORITY_BANDS,
+  type PriorityBand,
 } from '../db/findingsStore.js';
 import type { LensDb } from '../db/lensDb.js';
 import type { HomelabRegistry } from '../enrichment/homelabServices.js';
@@ -98,6 +100,16 @@ export function createFindingsRouter(
         return;
       }
       filter.closedBy = req.query.closed_by as ClosedBy;
+    }
+    if (typeof req.query.priority === 'string' && req.query.priority !== '') {
+      const bands = req.query.priority.split(',');
+      if (!bands.every((b) => (PRIORITY_BANDS as string[]).includes(b))) {
+        res.status(400).json({
+          error: `priority must be a comma-separated list of ${PRIORITY_BANDS.join(', ')}`,
+        });
+        return;
+      }
+      filter.priority = bands as PriorityBand[];
     }
     if (typeof req.query.q === 'string' && req.query.q !== '') filter.q = req.query.q;
 
