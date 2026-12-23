@@ -1,12 +1,10 @@
 import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { LensDb } from '../db/lensDb.js';
-import { listEntries, operatorBackedEntryIds } from '../db/playbookStore.js';
 import type { IUnifiClient } from '../unifi/client.js';
 import { allUnifiTools, registerUnifiTools } from '../unifi/tools/index.js';
 import type { AnalysisDeps } from './context.js';
 import { registerEventTools } from './eventTools.js';
-import { assemblePlaybook, type PlaybookOptions, type SiteEntry } from './playbook/assemble.js';
+import { activeSiteEntries, assemblePlaybook, type PlaybookOptions } from './playbook/assemble.js';
 import { registerPlaybookTools } from './playbookTools.js';
 import { registerAnalysisTools } from './tools.js';
 
@@ -19,16 +17,6 @@ export const SERVER_INSTRUCTIONS =
   '/mcp__unifi-power-tools__triage, if your config entry is named unifi-power-tools), or call ' +
   '`get_playbook` where prompts are not available, and follow it. Triage never calls UniFi write ' +
   'tools, even when they are present.';
-
-function activeSiteEntries(db: LensDb): SiteEntry[] {
-  const backed = operatorBackedEntryIds(db);
-  return listEntries(db, { status: 'active' }).map(({ id, title, body }) => ({
-    id,
-    title,
-    body,
-    isDefault: !backed.has(id),
-  }));
-}
 
 // One server per /mcp request (stateless transport), built the same way in tests.
 export type McpDeps = AnalysisDeps & {

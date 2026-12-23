@@ -1,10 +1,22 @@
-import type { PlaybookEntry } from '../../db/playbookStore.js';
+import type { LensDb } from '../../db/lensDb.js';
+import { listEntries, operatorBackedEntryIds, type PlaybookEntry } from '../../db/playbookStore.js';
 import { CORE_PLAYBOOK, VERDICT_CORE } from './core.js';
 
 export type SiteEntry = Pick<PlaybookEntry, 'id' | 'title' | 'body'> & {
   // Still shipped default text: not enough to close unblocked traffic.
   isDefault: boolean;
 };
+
+// The active entries as both playbooks present them.
+export function activeSiteEntries(db: LensDb): SiteEntry[] {
+  const backed = operatorBackedEntryIds(db);
+  return listEntries(db, { status: 'active' }).map(({ id, title, body }) => ({
+    id,
+    title,
+    body,
+    isDefault: !backed.has(id),
+  }));
+}
 
 export interface PlaybookOptions {
   // TRUSTED_ADMIN_NAMES from config: site data, so only ever added at runtime.

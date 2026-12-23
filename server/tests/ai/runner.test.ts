@@ -1,0 +1,204 @@
+import { describe, expect, it } from 'vitest';
+import { OpenRouterError } from '../../src/ai/openrouterClient.js';
+import { createAiRunner, eligibleRequests, undecidedRequests } from '../../src/ai/runner.js';
+import { getAnalysisRequest, recordAttemptFailure } from '../../src/db/analysisRequestsStore.js';
+import type { EventsDb } from '../../src/db/eventsDb.js';
+import { type LensDb, openLensDb } from '../../src/db/lensDb.js';
+import { seededEventsDb } from '../helpers.js';
+import { aiDeps, completion, fakeClient, queuedFor, verdictJson } from './fakes.js';
+
+const REJECTED_AT = '2026-06-21T00:00:00.000Z';
+const ip = (n: number) => `198.51.100.${n}`;
+
+function reject(lensDb: LensDb, id: number) {
+  recordAttemptFailure(lensDb, id, {
+    at: REJECTED_AT,
+    by: 'openrouter:test',
+    error: 'closing requires an operator-backed citation',
+    kind: 'rejected',
+  });
+}
+
+const closes = () => completion(verdictJson());
+
+function setup(count: number, events: Parameters<typeof seededEventsDb>[0] = []) {
+  const lensDb = openLensDb(':memory:');
+  const eventsDb: EventsDb = seededEventsDb(events);
+  const requests = Array.from({ length: count }, (_, i) => queuedFor(lensDb, ip(i + 1)));
+  return { lensDb, eventsDb, requests };
+}
+
+describe('eligibility', () => {
+  it('queue run skips undecided, re-admits after new events', async () => {
+    const before = setup(2);
+    reject(before.lensDb, before.requests[0].id);
+
+    expect(undecidedRequests(before.lensDb, before.eventsDb).map((r) => r.id)).toEqual([
+      before.requests[0].id,
+    ]);
+    const runner = createAiRunner(
+      aiDeps(before.lensDb, before.eventsDb, fakeClient([closes]))
+    );
+    const started = runner.start({});
+    expect(started).not.toBe('busy');
+    expect(started).toMatchObject({ total: 1, ineligible: 1, kind: 'queue', state: 'running' });
+    await runner.idle();
+    expect(getAnalysisRequest(before.lensDb, before.requests[0].id)?.status).toBe('pending');
+
+    const after = setup(2, [
+      { received_at: '2026-06-22T00:00:00.000Z', category: 'ips_alert', source_ip: ip(1) },
+    ]);
+    reject(after.lensDb, after.requests[0].id);
+    expect(undecidedRequests(after.lensDb, after.eventsDb)).toEqual([]);
+    expect(eligibleRequests(after.lensDb, after.eventsDb).map((r) => r.id)).toContain(
+      after.requests[0].id
+    );
+  });
+
+  it('other failure kinds never make a request ineligible', () => {
+    const { lensDb, eventsDb, requests } = setup(1);
+    recordAttemptFailure(lensDb, requests[0].id, {
+      at: REJECTED_AT,
+      by: 'openrouter:test',
+      error: 'timed out',
+      kind: 'transient',
+    });
+
+    expect(eligibleRequests(lensDb, eventsDb)).toHaveLength(1);
+  });
+
+  it('queue run takes at most 25 eligible', async () => {
+    const { lensDb, eventsDb } = setup(27);
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, fakeClient([closes])));
+
+    const started = runner.start({});
+    await runner.idle();
+
+    expect(started).toMatchObject({ total: 25 });
+    expect(runner.status()).toMatchObject({ state: 'idle', done: 25, closed: 25 });
+  });
+});
+
+describe('createAiRunner', () => {
+  it('starts idle', () => {
+    const { lensDb, eventsDb } = setup(0);
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, fakeClient([closes])));
+
+    expect(runner.status()).toMatchObject({ state: 'idle', kind: null, total: 0 });
+  });
+
+  it('a queue run tallies outcomes and cost', async () => {
+    const { lensDb, eventsDb } = setup(2);
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, fakeClient([closes])));
+
+    runner.start({});
+    await runner.idle();
+
+    const status = runner.status();
+    expect(status).toMatchObject({
+      state: 'idle',
+      kind: 'queue',
+      request_id: null,
+      total: 2,
+      done: 2,
+      closed: 2,
+      failed: 0,
+      first_error: null,
+    });
+    expect(status.cost_usd).toBeCloseTo(0.004);
+    expect(status.started_at).not.toBeNull();
+    expect(status.finished_at).not.toBeNull();
+  });
+
+  it('account error stops the run', async () => {
+    const { lensDb, eventsDb, requests } = setup(3);
+    const client = fakeClient([
+      () => {
+        throw new OpenRouterError('account', 'OpenRouter returned HTTP 403: Key limit exceeded', 403);
+      },
+      closes,
+    ]);
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, client));
+
+    runner.start({});
+    await runner.idle();
+
+    expect(runner.status()).toMatchObject({
+      state: 'idle',
+      total: 3,
+      done: 1,
+      first_error: 'OpenRouter returned HTTP 403: Key limit exceeded',
+    });
+    expect(client.calls).toHaveLength(1);
+    const touched = requests.filter((r) => getAnalysisRequest(lensDb, r.id)?.last_attempt_at);
+    expect(touched).toHaveLength(1);
+  });
+
+  it('transient continues', async () => {
+    const { lensDb, eventsDb } = setup(3);
+    const client = fakeClient([
+      () => {
+        throw new OpenRouterError('transient', 'OpenRouter returned HTTP 503: busy', 503);
+      },
+      closes,
+    ]);
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, client));
+
+    runner.start({});
+    await runner.idle();
+
+    expect(runner.status()).toMatchObject({
+      done: 3,
+      failed: 1,
+      closed: 2,
+      first_error: 'OpenRouter returned HTTP 503: busy',
+    });
+  });
+
+  it("second start while running returns 'busy'", async () => {
+    const { lensDb, eventsDb } = setup(1);
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, fakeClient([closes])));
+
+    runner.start({});
+    expect(runner.start({})).toBe('busy');
+    await runner.idle();
+    expect(runner.start({})).not.toBe('busy');
+    await runner.idle();
+  });
+
+  it('single run analyzes a rejected request', async () => {
+    const { lensDb, eventsDb, requests } = setup(2);
+    reject(lensDb, requests[0].id);
+    const client = fakeClient([closes]);
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, client));
+
+    const started = runner.start({ requestId: requests[0].id });
+    await runner.idle();
+
+    expect(started).toMatchObject({ kind: 'single', request_id: requests[0].id, total: 1 });
+    expect(client.calls).toHaveLength(1);
+    expect(getAnalysisRequest(lensDb, requests[0].id)?.status).toBe('answered');
+    expect(getAnalysisRequest(lensDb, requests[1].id)?.status).toBe('pending');
+    expect(runner.status()).toMatchObject({ closed: 1, done: 1 });
+  });
+
+  it('a run never rejects when the analyzer throws past its own handling', async () => {
+    const { lensDb, eventsDb } = setup(1);
+    const deps = aiDeps(lensDb, eventsDb, fakeClient([closes]));
+    // Recording the failure itself fails: the database is gone.
+    const runner = createAiRunner({
+      ...deps,
+      client: {
+        model: 'm',
+        complete: async () => {
+          lensDb.conn.close();
+          throw new Error('boom');
+        },
+      },
+    });
+
+    runner.start({});
+    await expect(runner.idle()).resolves.toBeUndefined();
+    expect(runner.status()).toMatchObject({ state: 'idle', failed: 1, done: 1 });
+  });
+});
