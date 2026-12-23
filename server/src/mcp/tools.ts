@@ -1,15 +1,13 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { decisionWindowStart } from '../analysis/findings.js';
+import { guardrailContextFor } from '../analysis/guardrailContext.js';
 import { applyAiVerdict } from '../analysis/pipeline.js';
 import {
   getAnalysisRequest,
   getPendingAnalysisRequests,
   updateRequestContext,
 } from '../db/analysisRequestsStore.js';
-import { countUnblockedIpsAlerts } from '../db/eventQueries.js';
 import { getFindingById } from '../db/findingsStore.js';
-import { activeEntryIds, operatorBackedEntryIds } from '../db/playbookStore.js';
 import { type AnalysisDeps, buildAnalysisContext } from './context.js';
 
 export function toolResult(data: unknown) {
@@ -25,7 +23,7 @@ export function toolError(err: unknown) {
 }
 
 export function registerAnalysisTools(server: McpServer, deps: AnalysisDeps): void {
-  const { lensDb, eventsDb } = deps;
+  const { lensDb } = deps;
 
   server.tool(
     'get_pending_analyses',
@@ -76,32 +74,12 @@ export function registerAnalysisTools(server: McpServer, deps: AnalysisDeps): vo
     },
     async ({ id, ...input }) => {
       try {
-        const request = getAnalysisRequest(lensDb, id);
-        const finding = request ? getFindingById(lensDb, request.finding_id) : null;
-        let unblocked: number | null = null;
-        if (finding) {
-          try {
-            unblocked = countUnblockedIpsAlerts(
-              eventsDb,
-              finding.entity_type,
-              finding.entity_key,
-              decisionWindowStart(finding)
-            );
-          } catch (err) {
-            // A failed query is treated as unavailable (the guardrail fails closed).
-            console.error('Unblocked IPS alert count failed:', err);
-          }
-        }
         // applyAiVerdict reports a missing/answered/cancelled request itself.
         const { request: answered, finding: decided } = applyAiVerdict(
           lensDb,
           id,
           { ...input, analyzed_by: 'claude_code' },
-          {
-            unblockedIpsAlertsSinceDecision: unblocked,
-            activeEntryIds: activeEntryIds(lensDb),
-            operatorBackedEntryIds: operatorBackedEntryIds(lensDb),
-          },
+          guardrailContextFor(deps, id),
           new Date().toISOString()
         );
         // The stored context bundle is large; the session already has it.
