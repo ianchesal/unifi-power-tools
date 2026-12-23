@@ -54,9 +54,14 @@ export const VERDICT_FIELDS = `Your verdict has:
 - \`verdict\` (\`close\` | \`attention\`), \`risk_level\` (\`low\` | \`medium\` | \`high\`);
 - \`summary\`: one or two lines; it is the headline on the operator's card;
 - \`reasoning\`: what you observed and why it does or doesn't matter, citing the actual signatures, IPs or hostnames, ports, actions and dates;
-- \`recommended_action\`: **required for \`attention\`**, the concrete thing to do in the UniFi console; an empty string on a \`close\`;
-- \`why_now\`: **required for rechecks**, what changed since the last decision and why it matters; an empty string when this is not a recheck;
+- \`recommended_action\`: **required for \`attention\`**, the concrete thing to do in the UniFi console;
+- \`why_now\`: **required for rechecks**, what changed since the last decision and why it matters;
 - \`cited_entries\`: ids of site-knowledge entries your verdict relies on, only ids listed under "Site knowledge" at the end; empty if none.`;
+
+// Verdict-only: the response schema is strict, so every field is present. The
+// MCP tool takes these as optional, so its sessions are never told to send "".
+export const VERDICT_EMPTY_FIELDS =
+  'Every field is required by the response schema: send an empty string for `recommended_action` on a `close`, and for `why_now` when this is not a recheck.';
 
 export const CONTEXT_BUNDLE_MCP = `## The context bundle
 
@@ -208,6 +213,7 @@ export const VERDICT_CORE = [
   VERDICT_PREAMBLE,
   UNTRUSTED_DATA_RULE,
   VERDICT_FIELDS,
+  VERDICT_EMPTY_FIELDS,
   CONTEXT_BUNDLE_VERDICT,
   CLOSE_OR_ATTENTION,
   GUARDRAIL_RULES,

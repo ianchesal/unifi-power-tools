@@ -13,6 +13,7 @@ import {
   KNOWN_QUIRKS,
   SHARED_SECTIONS,
   UNIFI_WRITES_MCP,
+  VERDICT_EMPTY_FIELDS,
   VERDICT_FIELDS,
 } from '../../src/mcp/playbook/core.js';
 import { createMcpServer } from '../../src/mcp/server.js';
@@ -95,10 +96,18 @@ describe('verdict playbook', () => {
     expect(text).not.toContain('firewallSummary');
   });
 
-  it('tells the model to send empty strings and cite only listed entries', () => {
-    expect(VERDICT_FIELDS).toMatch(/`recommended_action`[^\n]*empty string on a `close`/);
-    expect(VERDICT_FIELDS).toMatch(/`why_now`[^\n]*empty string when this is not a recheck/);
+  it('cites only listed entries', () => {
     expect(VERDICT_FIELDS).toMatch(/`cited_entries`[^\n]*"Site knowledge"/);
+  });
+
+  it('tells only the verdict path to send empty strings', () => {
+    expect(VERDICT_EMPTY_FIELDS).toMatch(/empty string for `recommended_action` on a `close`/);
+    expect(VERDICT_EMPTY_FIELDS).toMatch(/`why_now` when this is not a recheck/);
+    const verdict = assembleVerdictPlaybook(OPTS);
+    expect(verdict).toContain(`${VERDICT_FIELDS}\n\n${VERDICT_EMPTY_FIELDS}`);
+    const mcp = assemblePlaybook(OPTS);
+    expect(mcp).not.toContain(VERDICT_EMPTY_FIELDS);
+    expect(mcp).not.toMatch(/empty string/);
   });
 
   it('says not to close when since_last_decision is null', () => {
