@@ -5,7 +5,10 @@ import { signatureKey } from '../../src/analysis/newEntity.js';
 import { applyAiVerdict, queueForAnalysis, recheckRequeue } from '../../src/analysis/pipeline.js';
 import {
   type AnalysisRequestRow,
+  getAnalysisRequest,
   getPendingRequestForFinding,
+  recordAiVerdict,
+  recordAttemptFailure,
 } from '../../src/db/analysisRequestsStore.js';
 import { getFinding, updateFindingState, upsertFinding } from '../../src/db/findingsStore.js';
 import { type LensDb, openLensDb } from '../../src/db/lensDb.js';
@@ -223,6 +226,60 @@ describe('buildAnalysisContext', () => {
     expect(ctx.since_last_decision).toBeNull();
     expect(ctx.recheck).toBeNull();
     expect(ctx.finding).toMatchObject({ display_name: null });
+  });
+});
+
+describe('buildAnalysisContext attempt bookkeeping', () => {
+  const failure = {
+    at: '2026-11-23T00:00:00.000Z',
+    by: 'openrouter:some/model',
+    error: 'closing requires a cited playbook entry',
+    kind: 'rejected',
+  } as const;
+
+  it('exposes previous_automated_attempt to MCP', async () => {
+    const lensDb = openLensDb(':memory:');
+    const f = ipFinding(lensDb);
+    const request = queueForAnalysis(lensDb, f, FIRST_SEEN);
+    const d = deps(lensDb, seededEventsDb([]));
+    const fresh = await buildAnalysisContext(d, request, f, NOW);
+    expect(fresh.previous_automated_attempt).toBeNull();
+
+    recordAttemptFailure(lensDb, request.id, failure);
+    const after = getAnalysisRequest(lensDb, request.id) as AnalysisRequestRow;
+    const ctx = await buildAnalysisContext(d, after, f, NOW);
+    expect(ctx.previous_automated_attempt).toEqual(failure);
+  });
+
+  it('strips attempt bookkeeping from prior analyses but keeps analyzed_by', async () => {
+    const lensDb = openLensDb(':memory:');
+    const f = ipFinding(lensDb);
+    const first = queueForAnalysis(lensDb, f, FIRST_SEEN);
+    recordAttemptFailure(lensDb, first.id, failure);
+    recordAiVerdict(
+      lensDb,
+      first.id,
+      { ...ok, analyzed_by: 'claude_code' },
+      '2026-11-24T00:00:00.000Z'
+    );
+    const request = queueForAnalysis(lensDb, f, NOW);
+    const ctx = await buildAnalysisContext(deps(lensDb, seededEventsDb([])), request, f, NOW);
+    expect(ctx.prior_analyses[0]).toMatchObject({ id: first.id, analyzed_by: 'claude_code' });
+    for (const key of [
+      'context',
+      'tokens_in',
+      'tokens_cached',
+      'tokens_out',
+      'cost_usd',
+      'last_attempt_at',
+      'last_attempt_by',
+      'last_error',
+      'last_error_kind',
+      'rejected_at',
+    ]) {
+      expect(ctx.prior_analyses[0]).not.toHaveProperty(key);
+    }
+    expect(JSON.stringify(ctx)).not.toContain(failure.error);
   });
 });
 

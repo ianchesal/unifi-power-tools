@@ -4,6 +4,7 @@ import { NEW_ENTITY_WINDOW_HOURS } from '../analysis/runner.js';
 import { type FindingWithDisplayName, withDisplayNames } from '../api/findings.js';
 import {
   type AnalysisRequestRow,
+  type AttemptErrorKind,
   getAnalysisRequestsForFinding,
 } from '../db/analysisRequestsStore.js';
 import {
@@ -45,16 +46,67 @@ interface BaselineRow {
   count: number;
 }
 
+// Left out of prior analyses: the stored bundle, and per-request attempt
+// bookkeeping, whose old guardrail text must not surface in a later bundle.
+type OmittedPriorColumn =
+  | 'context'
+  | 'tokens_in'
+  | 'tokens_cached'
+  | 'tokens_out'
+  | 'cost_usd'
+  | 'last_attempt_at'
+  | 'last_attempt_by'
+  | 'last_error'
+  | 'last_error_kind'
+  | 'rejected_at';
+
+export type PriorAnalysis = Omit<AnalysisRequestRow, OmittedPriorColumn>;
+
 export interface AnalysisContext {
   finding: FindingWithDisplayName;
   history: FindingHistoryRow[];
-  prior_analyses: Omit<AnalysisRequestRow, 'context'>[];
+  prior_analyses: PriorAnalysis[];
   knownClient: { name: string; network: string } | null;
   firewallSummary: string | null;
   recentEvents: (StoredEvent & { homelab: ReturnType<typeof lookupHomelabService> })[];
   baselineHistory: BaselineRow[];
   since_last_decision: { since: string; total: number; unblocked_ips_alerts: number } | null;
   recheck: { before: ActivitySummary; after: ActivitySummary } | null;
+  // This request's last failed server-side attempt, if any.
+  previous_automated_attempt: {
+    at: string;
+    by: string;
+    error: string;
+    kind: AttemptErrorKind;
+  } | null;
+}
+
+function priorAnalysis(row: AnalysisRequestRow): PriorAnalysis {
+  const {
+    context: _context,
+    tokens_in: _tokensIn,
+    tokens_cached: _tokensCached,
+    tokens_out: _tokensOut,
+    cost_usd: _costUsd,
+    last_attempt_at: _lastAttemptAt,
+    last_attempt_by: _lastAttemptBy,
+    last_error: _lastError,
+    last_error_kind: _lastErrorKind,
+    rejected_at: _rejectedAt,
+    ...rest
+  } = row;
+  return rest;
+}
+
+// recordAttemptFailure writes the four columns together.
+function previousAttempt(row: AnalysisRequestRow): AnalysisContext['previous_automated_attempt'] {
+  if (row.last_attempt_at === null) return null;
+  return {
+    at: row.last_attempt_at,
+    by: row.last_attempt_by as string,
+    error: row.last_error as string,
+    kind: row.last_error_kind as AttemptErrorKind,
+  };
 }
 
 function getBaselineHistory(lensDb: LensDb, category: string, signature: string): BaselineRow[] {
@@ -126,7 +178,7 @@ export async function buildAnalysisContext(
 
   const priorAnalyses = getAnalysisRequestsForFinding(lensDb, finding.id as number)
     .filter((r) => r.status === 'answered' && r.id !== request.id)
-    .map(({ context: _context, ...rest }) => rest);
+    .map(priorAnalysis);
   const history = listHistory(lensDb, finding.id as number);
 
   const { entity_type: type, entity_key: key } = finding;
@@ -166,5 +218,6 @@ export async function buildAnalysisContext(
     baselineHistory,
     since_last_decision: sinceLastDecision,
     recheck,
+    previous_automated_attempt: previousAttempt(request),
   };
 }
