@@ -18,6 +18,9 @@ export interface StoredEvent {
   signature: string | null;
   message: string | null;
   raw: string;
+  source_client_name: string | null;
+  source_client_mac: string | null;
+  dest_client_name: string | null;
 }
 
 export function listEvents(db: EventsDb, opts: { since?: string; limit?: number }): StoredEvent[] {
@@ -31,7 +34,8 @@ export function listEvents(db: EventsDb, opts: { since?: string; limit?: number 
   const limit = Math.min(opts.limit ?? 100, 500);
   return db.conn
     .prepare(
-      `SELECT id, received_at, category, severity, source_ip, dest_ip, dest_port, signature, message, raw
+      `SELECT id, received_at, category, severity, source_ip, dest_ip, dest_port, signature, message, raw,
+              source_client_name, source_client_mac, dest_client_name
        FROM events ${where} ORDER BY received_at DESC LIMIT ?`
     )
     .all(...params, limit) as unknown as StoredEvent[];
@@ -43,7 +47,8 @@ export function listEvents(db: EventsDb, opts: { since?: string; limit?: number 
 export function eventsForSourceIp(db: EventsDb, sourceIp: string, limit = 20): StoredEvent[] {
   return db.conn
     .prepare(
-      `SELECT id, received_at, category, severity, source_ip, dest_ip, dest_port, action, signature, message, raw
+      `SELECT id, received_at, category, severity, source_ip, dest_ip, dest_port, action, signature, message, raw,
+              source_client_name, source_client_mac, dest_client_name
        FROM events WHERE source_ip = ? ORDER BY received_at DESC LIMIT ?`
     )
     .all(sourceIp, limit) as unknown as StoredEvent[];
@@ -58,7 +63,8 @@ export function eventsForSignature(
 ): StoredEvent[] {
   return db.conn
     .prepare(
-      `SELECT id, received_at, category, severity, source_ip, dest_ip, dest_port, action, signature, message, raw
+      `SELECT id, received_at, category, severity, source_ip, dest_ip, dest_port, action, signature, message, raw,
+              source_client_name, source_client_mac, dest_client_name
        FROM events WHERE category = ? AND signature = ? ORDER BY received_at DESC LIMIT ?`
     )
     .all(category, signature, limit) as unknown as StoredEvent[];
@@ -343,18 +349,11 @@ export function entityActivitySummary(
 }
 
 // ---------------------------------------------------------------------------
-// Client-only queries (sink >= v1.0.3). These are the ONLY queries that may
-// reference the source_client_* / dest_client_* columns: every existing query
-// above deliberately leaves them out, so a sink older than v1.0.3 loses only
-// client features (failing inside the client runCheck / API branch) while IP
-// and signature analysis keeps working. See
+// Client-only queries: the predicates and lookups behind client entities. See
 // docs/superpowers/specs/2026-11-25-client-entities-design.md.
 // ---------------------------------------------------------------------------
 
 export interface ClientStoredEvent extends StoredEvent {
-  source_client_name: string | null;
-  source_client_mac: string | null;
-  dest_client_name: string | null;
   dest_client_mac: string | null;
 }
 

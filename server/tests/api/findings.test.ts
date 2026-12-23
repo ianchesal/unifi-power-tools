@@ -18,7 +18,8 @@ function seededEventsDb(
     `CREATE TABLE events (id INTEGER PRIMARY KEY, received_at TEXT, event_time TEXT,
      category TEXT, subcategory TEXT, severity INTEGER, name TEXT, source_ip TEXT,
      dest_ip TEXT, source_port INTEGER, dest_port INTEGER, protocol TEXT, action TEXT,
-     signature TEXT, message TEXT, device_host TEXT, raw TEXT, parsed INTEGER)`
+     signature TEXT, message TEXT, device_host TEXT, raw TEXT, parsed INTEGER,
+       source_client_name TEXT, source_client_mac TEXT, dest_client_name TEXT, dest_client_mac TEXT)`
   );
   const stmt = conn.prepare(
     `INSERT INTO events (received_at, category, signature, source_ip, action, raw, parsed)

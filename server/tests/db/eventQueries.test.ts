@@ -37,7 +37,8 @@ describe('eventQueries', () => {
       `CREATE TABLE events (id INTEGER PRIMARY KEY, received_at TEXT, event_time TEXT,
        category TEXT, subcategory TEXT, severity INTEGER, name TEXT, source_ip TEXT,
        dest_ip TEXT, source_port INTEGER, dest_port INTEGER, protocol TEXT, action TEXT,
-       signature TEXT, message TEXT, device_host TEXT, raw TEXT, parsed INTEGER)`
+       signature TEXT, message TEXT, device_host TEXT, raw TEXT, parsed INTEGER,
+       source_client_name TEXT, source_client_mac TEXT, dest_client_name TEXT, dest_client_mac TEXT)`
     );
     const db: EventsDb = { conn };
     expect(listEvents(db, {})).toEqual([]);
@@ -259,6 +260,23 @@ describe('client queries', () => {
     const events = eventsForClientMac(clientDb(), 'aa:aa:aa:aa:aa:01');
     expect(events).toHaveLength(2);
     expect(events[0].source_client_name).toBe('tranq-renamed');
+  });
+});
+
+describe('analysis event fetchers', () => {
+  it('eventsFor* return client name columns', () => {
+    const names = {
+      source_client_name: 'nas',
+      source_client_mac: 'aa:aa:aa:aa:aa:09',
+      dest_client_name: 'printer',
+    };
+    const row = { received_at: '2026-11-20T01:00:00Z', category: 'ips_alert', signature: 'ET DROP Foo', ...names };
+    const byIp = seededEventsDb([{ ...row, source_ip: '1.2.3.4' }]);
+    expect(eventsForSourceIp(byIp, '1.2.3.4')[0]).toMatchObject(names);
+    expect(eventsForSignature(byIp, 'ips_alert', 'ET DROP Foo')[0]).toMatchObject(names);
+    expect(listEvents(byIp, {})[0]).toMatchObject(names);
+    // Client entities are backed only by events without a source IP.
+    expect(eventsForClientMac(seededEventsDb([row]), names.source_client_mac)[0]).toMatchObject(names);
   });
 });
 
