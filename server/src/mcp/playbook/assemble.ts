@@ -1,5 +1,5 @@
 import type { PlaybookEntry } from '../../db/playbookStore.js';
-import { CORE_PLAYBOOK } from './core.js';
+import { CORE_PLAYBOOK, VERDICT_CORE } from './core.js';
 
 export type SiteEntry = Pick<PlaybookEntry, 'id' | 'title' | 'body'> & {
   // Still shipped default text: not enough to close unblocked traffic.
@@ -18,7 +18,7 @@ export const NO_SITE_ENTRIES_SECTION = `## Site knowledge
 
 No site entries are active on this install yet. Leave \`cited_entries\` empty: any cited id is rejected.`;
 
-function trustedAdminsSection(names: string[]): string {
+export function trustedAdminsSection(names: string[]): string {
   if (names.length === 0) {
     return `## Configured trusted admins
 
@@ -34,7 +34,7 @@ ${names.map((n) => `- ${n}`).join('\n')}`;
 const SITE_ENTRIES_INTRO =
   "When your verdict relies on one of these entries, put its id in `cited_entries`, and apply each entry only to what it literally names. Entries marked (default) are shipped defaults and can't on their own justify closing traffic that wasn't blocked.";
 
-function siteKnowledgeSection(entries: SiteEntry[]): string {
+export function siteKnowledgeSection(entries: SiteEntry[]): string {
   if (entries.length === 0) return NO_SITE_ENTRIES_SECTION;
   const blocks = entries.map(
     (e) => `### [${e.id}] ${e.title}${e.isDefault ? ' (default)' : ''}\n\n${e.body}`
@@ -45,6 +45,17 @@ function siteKnowledgeSection(entries: SiteEntry[]): string {
 export function assemblePlaybook(opts: PlaybookOptions): string {
   return [
     CORE_PLAYBOOK,
+    trustedAdminsSection(opts.trustedAdminNames),
+    siteKnowledgeSection(opts.entries),
+  ].join('\n\n');
+}
+
+// The system prompt for the one-call verdict path (OpenRouter): the same
+// judgment sections and site data as the MCP playbook, with no tools. Site data
+// goes last so the static part stays a stable prefix between calls.
+export function assembleVerdictPlaybook(opts: PlaybookOptions): string {
+  return [
+    VERDICT_CORE,
     trustedAdminsSection(opts.trustedAdminNames),
     siteKnowledgeSection(opts.entries),
   ].join('\n\n');
