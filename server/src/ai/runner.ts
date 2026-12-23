@@ -1,5 +1,6 @@
 import type { Finding } from '../analysis/findings.js';
 import {
+  getAnalysisRequest,
   getPendingAnalysisRequests,
   type PendingAnalysisRow,
 } from '../db/analysisRequestsStore.js';
@@ -14,6 +15,26 @@ import {
   sanitiser,
 } from './analyzeRequest.js';
 import { OpenRouterError } from './openrouterClient.js';
+
+// One log line per request, so the server log says what a run did without the
+// database. `error` was sanitised by the analyzer: one line, key-free, bounded.
+export function requestLine(
+  requestId: number,
+  findingId: number | null,
+  result: AnalysisResult,
+  model: string,
+  costUsd: number
+): string {
+  const outcome =
+    typeof result.outcome === 'object'
+      ? 'stopped the run'
+      : result.outcome === 'attention'
+        ? 'needs you'
+        : result.outcome;
+  const finding = findingId === null ? '' : ` (finding ${findingId})`;
+  const error = result.error ? `: ${result.error}` : '';
+  return `AI run: request ${requestId}${finding} ${outcome} · ${model} · $${costUsd.toFixed(4)}${error}`;
+}
 
 // One OpenRouter run at a time, over the queue or one request, sequentially.
 // Status lives in memory: verdicts are in the database, so losing it on a
@@ -108,6 +129,8 @@ export function createAiRunner(deps: AiDeps): {
   }
 
   async function run(status: RunStatus, ids: number[]): Promise<void> {
+    // The model that last answered: with a router slug it differs per call.
+    let answeredBy: string | null = null;
     // Counts what this run spends, call by call, whatever becomes of the request.
     const client = {
       model: deps.client.model,
@@ -115,6 +138,7 @@ export function createAiRunner(deps: AiDeps): {
         try {
           const completion = await deps.client.complete(system, user);
           status.cost_usd += completion.usage.cost_usd;
+          answeredBy = completion.model;
           return completion;
         } catch (err) {
           if (err instanceof OpenRouterError && err.usage) status.cost_usd += err.usage.cost_usd;
@@ -125,6 +149,9 @@ export function createAiRunner(deps: AiDeps): {
     const runDeps: AiDeps = { ...deps, client, logger };
     try {
       for (const id of ids) {
+        const findingId = getAnalysisRequest(deps.lensDb, id)?.finding_id ?? null;
+        const costBefore = status.cost_usd;
+        answeredBy = null;
         let result: AnalysisResult;
         try {
           result = await analyzeRequestDetailed(runDeps, id, nowIso);
@@ -134,6 +161,15 @@ export function createAiRunner(deps: AiDeps): {
           result = { outcome: 'failed', error: 'the request could not be processed' };
         }
         tally(status, result);
+        logger.info(
+          requestLine(
+            id,
+            findingId,
+            result,
+            answeredBy ?? deps.client.model,
+            status.cost_usd - costBefore
+          )
+        );
         if (typeof result.outcome === 'object') break;
       }
     } catch (err) {
@@ -142,6 +178,11 @@ export function createAiRunner(deps: AiDeps): {
     } finally {
       status.state = 'idle';
       status.finished_at = nowIso();
+      logger.info(
+        `AI run finished: ${status.done}/${status.total} done, ${status.closed} closed, ` +
+          `${status.attention} need you, ${status.rejected} rejected, ${status.failed} failed, ` +
+          `${status.skipped} skipped, $${status.cost_usd.toFixed(4)}`
+      );
     }
   }
 

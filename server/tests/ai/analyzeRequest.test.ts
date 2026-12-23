@@ -146,11 +146,38 @@ describe('analyzeRequest', () => {
     expect(client.calls).toHaveLength(2);
   });
 
+  it('an answer cut off at the token limit is not retried', async () => {
+    const { lensDb, eventsDb, request } = setup();
+    const usage = { tokens_in: 700, tokens_cached: 100, tokens_out: 2500, cost_usd: 0.003 };
+    const client = fakeClient([
+      () => {
+        throw new OpenRouterError(
+          'invalid_output',
+          'OpenRouter stopped at the 2500-token output limit',
+          200,
+          usage,
+          false
+        );
+      },
+      () => completion(verdictJson()),
+    ]);
+
+    const outcome = await analyzeRequest(aiDeps(lensDb, eventsDb, client), request.id, now);
+
+    expect(outcome).toBe('failed');
+    expect(client.calls).toHaveLength(1);
+    const row = getAnalysisRequest(lensDb, request.id);
+    expect(row?.status).toBe('pending');
+    expect(row?.last_error_kind).toBe('invalid_output');
+    expect(row?.tokens_out).toBe(2500);
+    expect(row?.cost_usd).toBeCloseTo(0.003);
+  });
+
   it('a billed invalid_output from the client is added to the request', async () => {
     const { lensDb, eventsDb, request } = setup();
     const client = fakeClient([
       () => {
-        throw new OpenRouterError('invalid_output', 'OpenRouter stopped with finish_reason length', 200, {
+        throw new OpenRouterError('invalid_output', 'OpenRouter answered with an error', 200, {
           tokens_in: 700,
           tokens_cached: 100,
           tokens_out: 1500,

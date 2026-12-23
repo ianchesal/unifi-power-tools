@@ -18,7 +18,7 @@ import { renderUserMessage, trimForModel } from './trimContext.js';
 import { type ParseResult, parseModelVerdict } from './verdictSchema.js';
 
 // One pending request through OpenRouter: context, one call (retried once on
-// unusable output), then the same guardrails a Claude Code verdict goes through.
+// unusable output, unless the answer was cut off at the token limit), then the same guardrails a Claude Code verdict goes through.
 
 const ERROR_MAX_CHARS = 500;
 const MAX_CALLS = 2;
@@ -119,7 +119,12 @@ export async function analyzeRequestDetailed(
         if (err instanceof OpenRouterError && err.usage) {
           addAttemptUsage(lensDb, requestId, err.usage);
         }
-        if (err instanceof OpenRouterError && err.kind === 'invalid_output' && call < MAX_CALLS) {
+        if (
+          err instanceof OpenRouterError &&
+          err.kind === 'invalid_output' &&
+          err.retryable &&
+          call < MAX_CALLS
+        ) {
           continue;
         }
         throw err;

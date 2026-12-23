@@ -2,7 +2,9 @@ import type { AiConfig } from '../config.js';
 import { VERDICT_JSON_SCHEMA } from './verdictSchema.js';
 
 const API = 'https://openrouter.ai/api/v1';
-const MAX_TOKENS = 1500;
+// Room for the longest answer the schema allows (reasoning alone is up to 4000
+// characters), so a cut-off answer means a runaway model, not a tight cap.
+const MAX_TOKENS = 2500;
 const QUOTE_LIMIT = 300;
 const BAD_FINISH_REASONS = new Set(['length', 'content_filter', 'error']);
 
@@ -17,7 +19,10 @@ export class OpenRouterError extends Error {
     message: string,
     readonly status: number | null = null,
     // Set when OpenRouter billed the call anyway (a 2xx body that carried usage).
-    readonly usage?: Completion['usage']
+    readonly usage?: Completion['usage'],
+    // False when asking again can't help: an answer cut off at max_tokens would
+    // be cut off again, and billed again.
+    readonly retryable = true
   ) {
     super(message);
     this.name = 'OpenRouterError';
@@ -163,11 +168,20 @@ export function createOpenRouterClient(
   function readCompletion(status: number, text: string): Completion {
     const body = parseJson(text);
     const usage = readUsage(body?.usage);
-    const invalid = (what: string, detail = text) =>
-      new OpenRouterError('invalid_output', `OpenRouter ${what}: ${quote(detail)}`, status, usage);
+    const invalid = (what: string, detail = text, retryable = true) =>
+      new OpenRouterError(
+        'invalid_output',
+        `OpenRouter ${what}: ${quote(detail)}`,
+        status,
+        usage,
+        retryable
+      );
     if (body?.error) throw invalid('answered with an error');
     const choice = body?.choices?.[0];
     if (!choice) throw invalid('returned no choices');
+    if (choice.finish_reason === 'length') {
+      throw invalid(`stopped at the ${MAX_TOKENS}-token output limit`, text, false);
+    }
     if (BAD_FINISH_REASONS.has(choice.finish_reason)) {
       throw invalid(`stopped with finish_reason ${choice.finish_reason}`);
     }
