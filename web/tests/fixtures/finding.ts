@@ -16,6 +16,16 @@ export function makeAnalysis(over: Partial<AnalysisRequest> = {}): AnalysisReque
     why_now: null,
     cited_entries: null,
     is_recheck: 0,
+    analyzed_by: null,
+    tokens_in: null,
+    tokens_cached: null,
+    tokens_out: null,
+    cost_usd: null,
+    last_attempt_at: null,
+    last_attempt_by: null,
+    last_error: null,
+    last_error_kind: null,
+    rejected_at: null,
     ...over,
   };
 }

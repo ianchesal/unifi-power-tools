@@ -2,7 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import { AdminPage } from '@/pages/AdminPage';
-import { mockApi } from './fixtures/api';
+import { aiOn, makeQueue, makeRun, settle } from './fixtures/ai';
+import { mockApi, SHELL_ROUTES } from './fixtures/api';
 import { renderPage } from './fixtures/render';
 
 const RESULT = {
@@ -19,8 +20,8 @@ const RESULT = {
   },
 };
 
-function renderAdmin(path = '/admin') {
-  const api = mockApi({ 'POST /api/admin/backfill-rule-triage': RESULT });
+function renderAdmin(path = '/admin', routes: Record<string, unknown> = {}) {
+  const api = mockApi({ ...SHELL_ROUTES, 'POST /api/admin/backfill-rule-triage': RESULT, ...routes });
   renderPage(
     <Routes>
       <Route path="/admin" element={<AdminPage />} />
@@ -53,4 +54,45 @@ test('a failed backfill toasts the error', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Run backfill' }));
   await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Run backfill' }));
   expect(await screen.findByText('backfill exploded')).toBeInTheDocument();
+});
+
+test('no AI controls when disabled', async () => {
+  const api = renderAdmin();
+  await settle();
+  expect(api.calls.some((c) => c.url.pathname === '/api/ai/run')).toBe(true);
+  expect(screen.queryByText('AI analysis')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Analyze queue' })).toBeNull();
+});
+
+test('AI on gives Admin an AI analysis section', async () => {
+  renderAdmin('/admin', {
+    '/api/ai/run': aiOn(),
+    '/api/queue': makeQueue({ count: 2 }),
+  });
+  expect(await screen.findByText('AI analysis')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Analyze queue' })).toBeEnabled());
+});
+
+test('admin shows total AI spend', async () => {
+  renderAdmin('/admin', { '/api/ai/run': { ...aiOn(), total_cost_usd: 0.1234 } });
+  expect(await screen.findByText('Total AI spend: $0.1234')).toBeInTheDocument();
+  expect(screen.getByText('No run since the service started.')).toBeInTheDocument();
+});
+
+test('admin shows how the last run went', async () => {
+  const run = makeRun({
+    kind: 'queue',
+    started_at: '2026-12-23T10:00:00Z',
+    finished_at: new Date().toISOString(),
+    total: 4,
+    done: 4,
+    closed: 2,
+    attention: 1,
+    failed: 1,
+    cost_usd: 0.002,
+    first_error: 'out of credits',
+  });
+  renderAdmin('/admin', { '/api/ai/run': aiOn(run) });
+  expect(await screen.findByText('Last run 0m ago: 4 analyzed, 2 closed, 1 need you, 0 rejected, 1 failed · $0.0020')).toBeInTheDocument();
+  expect(screen.getByText('out of credits')).toBeInTheDocument();
 });

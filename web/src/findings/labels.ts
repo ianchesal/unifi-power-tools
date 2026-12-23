@@ -22,6 +22,17 @@ export function triggerLabel(t: Trigger): string {
 }
 
 
+// Who gave a verdict or made an attempt: an OpenRouter model by the last part of
+// its slug, else a Claude Code session (also the case before this was recorded).
+export function analyzerLabel(by: string | null): string {
+  if (!by?.startsWith('openrouter:')) return 'Claude Code';
+  return by.slice(Math.max(by.lastIndexOf('/'), by.indexOf(':')) + 1);
+}
+
+export function undecidedTitle(n: number): string {
+  return `${n} request${n === 1 ? '' : 's'} the AI couldn't decide: open ${n === 1 ? 'it' : 'them'} or run Claude Code`;
+}
+
 // The one-line description of a finding: its current analysis, a closed
 // finding's reason, else what triggered it.
 export function findingSummary(f: Finding): string {

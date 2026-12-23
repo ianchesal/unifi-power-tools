@@ -2,6 +2,8 @@ export function truncateLabel(value: string, max = 20): string {
   return value.length > max ? `${value.slice(0, max - 1)}…` : value;
 }
 
+export const formatUsd = (usd: number): string => `$${usd.toFixed(4)}`;
+
 export function relativeTime(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const ms = Date.now() - new Date(iso).getTime();

@@ -269,9 +269,7 @@ export function runHourlyChecks(
   // later runs behave like the new-source-ip check. Every client gets
   // internal_source (UniFi-named clients are LAN by definition) so client
   // findings rank alongside internal IP findings. No rule matches a client
-  // (matchRules returns null), so routing always queues for AI. Only the
-  // client-only queries touch the sink v1.0.3 columns, so on an older sink
-  // this check fails alone.
+  // (matchRules returns null), so routing always queues for AI.
   touched += runCheck('client', () => {
     let count = 0;
     const newMacs = detectNewClients(allClientMacs(deps.eventsDb), seenClientMacs(deps.lensDb));

@@ -170,5 +170,58 @@ describe('loadConfig', () => {
       expect(loadConfig().unifi?.allowWrites).toBe(true);
     });
   });
-});
 
+  describe('AI analysis (OpenRouter)', () => {
+    beforeEach(() => {
+      for (const k of ['OPENROUTER_API_KEY', 'OPENROUTER_MODEL', 'OPENROUTER_TIMEOUT_MS']) {
+        delete process.env[k];
+      }
+    });
+
+    it('ai is null without OPENROUTER_API_KEY', () => {
+      expect(loadConfig().ai).toBeNull();
+    });
+
+    it('ai defaults model and timeout', () => {
+      process.env.OPENROUTER_API_KEY = 'sk-or-test';
+      expect(loadConfig().ai).toEqual({
+        apiKey: 'sk-or-test',
+        model: 'anthropic/claude-haiku-5.5',
+        timeoutMs: 60000,
+      });
+    });
+
+    it('OPENROUTER_MODEL and OPENROUTER_TIMEOUT_MS override', () => {
+      process.env.OPENROUTER_API_KEY = 'sk-or-test';
+      process.env.OPENROUTER_MODEL = 'example/other-model';
+      process.env.OPENROUTER_TIMEOUT_MS = '5000';
+      expect(loadConfig().ai).toEqual({
+        apiKey: 'sk-or-test',
+        model: 'example/other-model',
+        timeoutMs: 5000,
+      });
+    });
+
+    it.each([
+      ['OPENROUTER_MODEL', 'example/other-model'],
+      ['OPENROUTER_TIMEOUT_MS', '5000'],
+    ])('%s without the key fails', (name, value) => {
+      process.env[name] = value;
+      expect(() => loadConfig()).toThrow(new RegExp(`${name}.*OPENROUTER_API_KEY`));
+    });
+
+    it.each(['0', '-5', '5s', '0.5', 'abc', '1e3'])(
+      'OPENROUTER_TIMEOUT_MS=%s fails at startup',
+      (value) => {
+        process.env.OPENROUTER_API_KEY = 'sk-or-test';
+        process.env.OPENROUTER_TIMEOUT_MS = value;
+        expect(() => loadConfig()).toThrow(/OPENROUTER_TIMEOUT_MS must be a positive integer/);
+      }
+    );
+
+    it('blank key is treated as unset', () => {
+      process.env.OPENROUTER_API_KEY = '  ';
+      expect(loadConfig().ai).toBeNull();
+    });
+  });
+});

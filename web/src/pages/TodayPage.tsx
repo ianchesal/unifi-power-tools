@@ -2,9 +2,10 @@ import { Link, useSearchParams } from 'react-router';
 import { fetchJson } from '@/api';
 import { Skeleton } from '@/components/ui/skeleton';
 import { relativeTime } from '@/format';
+import { AnalyzeQueueButton } from '@/findings/AnalyzeQueueButton';
 import { entityHeading } from '@/findings/entity';
 import { FindingView } from '@/findings/FindingView';
-import { findingSummary } from '@/findings/labels';
+import { findingSummary, undecidedTitle } from '@/findings/labels';
 import { useEntryTitles } from '@/findings/useFinding';
 import { useHealth } from '@/lib/health';
 import { useRefresh } from '@/lib/refresh';
@@ -13,6 +14,7 @@ import { cn } from '@/lib/utils';
 import { PageHeader } from '@/shell/PageHeader';
 import { AllClear } from '@/today/AllClear';
 import { CopyTriageButton } from '@/today/CopyTriageButton';
+import { UndecidedLinks } from '@/today/UndecidedList';
 import type { Finding, FindingsSummary, QueueStats } from '@/types';
 
 const SHOWN = 6;
@@ -83,7 +85,14 @@ export function TodayPage() {
               {queue.count} more finding{queue.count === 1 ? ' is' : 's are'} waiting for AI, the oldest from{' '}
               {relativeTime(queue.oldest_created_at) ?? 'an unknown time'}
             </Link>
+            <AnalyzeQueueButton queue={queue} />
             <CopyTriageButton />
+          </div>
+        )}
+        {open && queue && queue.undecided.length > 0 && (
+          <div className="grid gap-1 text-sm">
+            <p>{undecidedTitle(queue.undecided.length)}</p>
+            <UndecidedLinks requests={queue.undecided} />
           </div>
         )}
       </div>

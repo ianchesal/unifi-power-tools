@@ -28,6 +28,14 @@ export interface Config {
   homelabServicesPath: string;
   // null when UniFi isn't configured (neither UNIFI_HOST nor UNIFI_API_KEY set).
   unifi: UnifiConfig | null;
+  // null when OPENROUTER_API_KEY is unset: no in-app AI analysis.
+  ai: AiConfig | null;
+}
+
+export interface AiConfig {
+  apiKey: string;
+  model: string;
+  timeoutMs: number;
 }
 
 export interface UnifiConfig {
@@ -58,6 +66,34 @@ function loadUnifiConfig(): UnifiConfig | null {
     timeoutMs: parseIntEnv('UNIFI_REQUEST_TIMEOUT_MS', 10000),
     allowWrites: process.env.UNIFI_ALLOW_WRITES === 'true',
   };
+}
+
+function loadAiConfig(): AiConfig | null {
+  const apiKey = process.env.OPENROUTER_API_KEY?.trim() ?? '';
+  if (!apiKey) {
+    for (const name of ['OPENROUTER_MODEL', 'OPENROUTER_TIMEOUT_MS']) {
+      if (process.env[name]?.trim()) {
+        throw new Error(`${name} is set but OPENROUTER_API_KEY is not`);
+      }
+    }
+    return null;
+  }
+  return {
+    apiKey,
+    model: process.env.OPENROUTER_MODEL?.trim() || 'anthropic/claude-haiku-5.5',
+    timeoutMs: parsePositiveIntEnv('OPENROUTER_TIMEOUT_MS', 60000),
+  };
+}
+
+// Whole digits only: parseInt would read "5s" as 5 and "0.5" as 0.
+function parsePositiveIntEnv(key: string, defaultValue: number): number {
+  const raw = process.env[key]?.trim();
+  if (!raw) return defaultValue;
+  const parsed = Number(raw);
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw new Error(`Environment variable ${key} must be a positive integer, got: "${raw}"`);
+  }
+  return parsed;
 }
 
 function parseIntEnv(key: string, defaultValue: number): number {
@@ -140,5 +176,6 @@ export function loadConfig(): Config {
       : DEFAULT_SAFE_SIGNATURE_PREFIXES,
     homelabServicesPath: process.env.HOMELAB_SERVICES_PATH ?? './data/homelab-services.json',
     unifi: loadUnifiConfig(),
+    ai: loadAiConfig(),
   };
 }

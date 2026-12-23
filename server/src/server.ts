@@ -4,7 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
+import { createOpenRouterClient, type OpenRouterClient } from './ai/openrouterClient.js';
+import { createAiRunner } from './ai/runner.js';
 import { type RunnerDeps, runHourlyChecks, runRuleTriageBackfill } from './analysis/runner.js';
+import { type Ai, createAiRouter } from './api/ai.js';
 import { createAnalysisRequestsRouter } from './api/analysisRequests.js';
 import { createAuthRouter, requireJsonOnWrites, requireSession } from './api/auth.js';
 import { createEventsRouter } from './api/events.js';
@@ -18,6 +21,7 @@ import type { LensDb } from './db/lensDb.js';
 import { loadHomelabServices } from './enrichment/homelabServices.js';
 import { createUnifiEnricher } from './enrichment/unifiEnricher.js';
 import type { SyslogListener } from './ingest/listener.js';
+import type { Logger } from './logger.js';
 import { createMcpServer } from './mcp/server.js';
 import type { IUnifiClient } from './unifi/client.js';
 
@@ -27,6 +31,9 @@ export interface AppDeps {
   runnerDeps: RunnerDeps;
   listener: Pick<SyslogListener, 'bound' | 'droppedCount'>;
   unifiClient: IUnifiClient | null;
+  // Replaces the OpenRouter client config.ai would build (tests); null is off.
+  aiClient?: OpenRouterClient | null;
+  logger?: Logger;
 }
 
 export function createApp(deps: AppDeps, config: Config) {
@@ -43,11 +50,25 @@ export function createApp(deps: AppDeps, config: Config) {
   }
   // Separate budgets: a triage run makes 100+ /mcp calls, which must not lock
   // the dashboard out (or vice versa). Static assets aren't counted at all.
+  // The AI run status is polled every 2 s while a run is open, which alone
+  // would use up the dashboard's budget in 10 minutes, so it has its own.
+  const isAiRunStatus = (req: Request) =>
+    req.method === 'GET' && req.baseUrl === '/api' && req.path === '/ai/run';
   app.use(
     ['/api', '/ready'],
     rateLimit({
       windowMs: 15 * 60 * 1000,
       limit: 300,
+      standardHeaders: true,
+      legacyHeaders: false,
+      skip: isAiRunStatus,
+    })
+  );
+  app.get(
+    '/api/ai/run',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: 1200,
       standardHeaders: true,
       legacyHeaders: false,
     })
@@ -65,6 +86,25 @@ export function createApp(deps: AppDeps, config: Config) {
 
   const enricher = createUnifiEnricher(unifiClient);
   const homelabServices = loadHomelabServices(config.homelabServicesPath);
+
+  let ai: Ai = null;
+  if (config.ai) {
+    const { apiKey, model } = config.ai;
+    const client = deps.aiClient === undefined ? createOpenRouterClient(config.ai) : deps.aiClient;
+    if (client) {
+      const runner = createAiRunner({
+        lensDb,
+        eventsDb,
+        enricher,
+        homelabServices,
+        client,
+        trustedAdminNames: config.trustedAdminNames,
+        redact: (s) => s.replaceAll(apiKey, '[redacted]'),
+        logger: deps.logger,
+      });
+      ai = { runner, model };
+    }
+  }
 
   const mcpAuthMiddleware = (req: Request, res: Response, next: NextFunction) => {
     const match = /^Bearer (.+)$/.exec(req.headers.authorization ?? '');
@@ -128,7 +168,8 @@ export function createApp(deps: AppDeps, config: Config) {
 
   app.use('/api', createEventsRouter(eventsDb));
   app.use('/api', createFindingsRouter(lensDb, eventsDb, homelabServices));
-  app.use('/api', createAnalysisRequestsRouter(lensDb));
+  app.use('/api', createAnalysisRequestsRouter(lensDb, eventsDb));
+  app.use('/api', createAiRouter(lensDb, ai));
   app.use('/api/playbook', createPlaybookRouter(lensDb, homelabServices));
 
   app.post('/api/analysis/run', (_req, res) => {

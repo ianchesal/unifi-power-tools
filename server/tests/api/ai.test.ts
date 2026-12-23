@@ -1,0 +1,196 @@
+import request from 'supertest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { OpenRouterError } from '../../src/ai/openrouterClient.js';
+import { recordAiVerdict } from '../../src/db/analysisRequestsStore.js';
+import type { Logger } from '../../src/logger.js';
+import { type AppDeps, createApp } from '../../src/server.js';
+import { completion, fakeClient, queuedFor, silentLogger, verdictJson } from '../ai/fakes.js';
+import { appDeps, baseConfig, loginAgent } from '../helpers.js';
+
+const KEY = 'sk-or-test-0123456789';
+const aiConfig = { ...baseConfig, ai: { apiKey: KEY, model: 'test/model', timeoutMs: 1000 } };
+const closes = () => completion(verdictJson(), 0.002);
+
+async function setup(overrides: Partial<AppDeps> = {}, config = aiConfig) {
+  const deps = appDeps({ aiClient: fakeClient([closes]), ...overrides });
+  const agent = await loginAgent(createApp(deps, config));
+  return { deps, agent };
+}
+
+type Agent = Awaited<ReturnType<typeof loginAgent>>;
+
+async function finishedRun(agent: Agent) {
+  for (let i = 0; i < 200; i++) {
+    const res = await agent.get('/api/ai/run');
+    if (res.body.run?.state === 'idle') return res;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  throw new Error('the run did not finish');
+}
+
+// A client whose call stays open until released.
+function heldClient() {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const client = fakeClient([
+    async () => {
+      await held;
+      return closes();
+    },
+  ]);
+  return { client, release };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('/api/ai/run', () => {
+  it('GET without a session is 401', async () => {
+    const app = createApp(appDeps({ aiClient: fakeClient([closes]) }), aiConfig);
+    expect((await request(app).get('/api/ai/run')).status).toBe(401);
+    expect((await request(app).post('/api/ai/run').send({})).status).toBe(401);
+  });
+
+  it('POST without JSON is 415', async () => {
+    const { agent } = await setup();
+    expect((await agent.post('/api/ai/run').type('form').send('request_id=1')).status).toBe(415);
+  });
+
+  it('AI off: GET says disabled, POST 404', async () => {
+    const { agent } = await setup({}, baseConfig);
+    const got = await agent.get('/api/ai/run');
+    expect(got.body).toEqual({ ai_enabled: false, model: null, run: null, total_cost_usd: 0 });
+    const posted = await agent.post('/api/ai/run').send({});
+    expect(posted.status).toBe(404);
+    expect(posted.body).toEqual({ error: 'AI analysis is not configured' });
+  });
+
+  it('AI on: POST {} is 202, then GET shows the finished run', async () => {
+    const { deps, agent } = await setup();
+    queuedFor(deps.lensDb, '198.51.100.1');
+
+    const posted = await agent.post('/api/ai/run').send({});
+    expect(posted.status).toBe(202);
+    expect(posted.body).toMatchObject({ state: 'running', kind: 'queue', total: 1 });
+
+    const res = await finishedRun(agent);
+    expect(res.body).toMatchObject({
+      ai_enabled: true,
+      model: 'test/model',
+      total_cost_usd: 0.002,
+      run: { state: 'idle', done: 1, closed: 1 },
+    });
+  });
+
+  it('POST with a request_id runs only that request', async () => {
+    const { deps, agent } = await setup();
+    queuedFor(deps.lensDb, '198.51.100.1');
+    const second = queuedFor(deps.lensDb, '198.51.100.2');
+
+    const posted = await agent.post('/api/ai/run').send({ request_id: second.id });
+    expect(posted.status).toBe(202);
+    expect(posted.body).toMatchObject({ kind: 'single', request_id: second.id, total: 1 });
+    expect((await finishedRun(agent)).body.run).toMatchObject({ done: 1 });
+    expect((await agent.get('/api/analysis-requests')).body).toHaveLength(1);
+  });
+
+  it('POST twice is 409', async () => {
+    const { client, release } = heldClient();
+    const { deps, agent } = await setup({ aiClient: client });
+    queuedFor(deps.lensDb, '198.51.100.1');
+
+    expect((await agent.post('/api/ai/run').send({})).status).toBe(202);
+    const again = await agent.post('/api/ai/run').send({});
+    expect(again.status).toBe(409);
+    expect(again.body).toEqual({ error: 'a run is already in progress' });
+    release();
+    await finishedRun(agent);
+  });
+
+  it('POST for an unknown request is 404, for an answered one 409', async () => {
+    const { deps, agent } = await setup();
+    const unknown = await agent.post('/api/ai/run').send({ request_id: 999 });
+    expect(unknown.status).toBe(404);
+
+    const answered = queuedFor(deps.lensDb, '198.51.100.1');
+    recordAiVerdict(
+      deps.lensDb,
+      answered.id,
+      { verdict: 'close', risk_level: 'low', summary: 's', reasoning: 'r' },
+      't2'
+    );
+    const res = await agent.post('/api/ai/run').send({ request_id: answered.id });
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ error: 'request is not pending' });
+  });
+
+  it.each([
+    { request_id: 1, extra: true },
+    { requestId: 1 },
+    { request_id: '1' },
+    { request_id: 1.5 },
+    [],
+  ])('POST %j is 400 and starts nothing', async (body) => {
+    const { deps, agent } = await setup();
+    queuedFor(deps.lensDb, '198.51.100.1');
+
+    expect((await agent.post('/api/ai/run').send(body)).status).toBe(400);
+    expect((await agent.get('/api/ai/run')).body.run).toMatchObject({
+      state: 'idle',
+      kind: null,
+    });
+  });
+
+  it('the key never appears in any response or log line', async () => {
+    const logger: Logger & { errors: unknown[][] } = silentLogger();
+    const written = [
+      vi.spyOn(console, 'log').mockImplementation(() => {}),
+      vi.spyOn(console, 'warn').mockImplementation(() => {}),
+      vi.spyOn(console, 'error').mockImplementation(() => {}),
+    ];
+    const { client, release } = heldClient();
+    const failing = fakeClient([
+      () => {
+        throw new Error(`unexpected, with ${KEY}`);
+      },
+      () => {
+        throw new OpenRouterError('account', `rejected header Bearer ${KEY}`);
+      },
+    ]);
+    let current = client;
+    const { deps, agent } = await setup({
+      logger,
+      aiClient: { model: client.model, complete: (s, u) => current.complete(s, u) },
+    });
+    const first = queuedFor(deps.lensDb, '198.51.100.1');
+    queuedFor(deps.lensDb, '198.51.100.2');
+
+    const bodies: string[] = [];
+    const keep = (res: { text: string }) => bodies.push(res.text);
+    keep(await agent.post('/api/ai/run').send({ request_id: first.id }));
+    keep(await agent.post('/api/ai/run').send({}));
+    keep(await agent.post('/api/ai/run').send({ request_id: 999 }));
+    keep(await agent.post('/api/ai/run').send({ nope: KEY }));
+    release();
+    await finishedRun(agent);
+
+    current = failing;
+    keep(await agent.post('/api/ai/run').send({}));
+    const res = await finishedRun(agent);
+    expect(res.body.run.first_error).toContain('[redacted]');
+    keep(res);
+    keep(await agent.post('/api/ai/run').send({ request_id: first.id }));
+    keep(await agent.get('/api/queue'));
+    const pending = await agent.get('/api/analysis-requests');
+    expect(pending.text).toContain('[redacted]');
+    keep(pending);
+
+    const logged = JSON.stringify([
+      logger.errors.map((args) => args.map(String)),
+      written.map((spy) => spy.mock.calls.map((args) => args.map(String))),
+    ]);
+    expect(logger.errors.length).toBeGreaterThan(0);
+    for (const text of [...bodies, logged]) expect(text).not.toContain('sk-or-test');
+  });
+});

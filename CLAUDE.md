@@ -17,12 +17,15 @@ does three jobs for a UniFi network. It was three repos until v2.0.0
 3. **Analysis and triage**: scheduled heuristics
    (new-signature/new-source-IP detection, internal-source flagging,
    repeat-offender tracking, z-score anomaly detection) produce *findings*,
-   served in a React dashboard and over MCP. The service has no LLM access of
-   its own (no API key), so a finding the rules can't close is auto-queued as
-   a request: a Claude Code session (subscription-authenticated, configured
+   served in a React dashboard and over MCP. A finding the rules can't close
+   is auto-queued as a request. By default the service has no LLM access of
+   its own (no API key): a Claude Code session (subscription-authenticated, configured
    with this project's `/mcp` endpoint) fetches pending requests, reasons
    about them with real event context, and posts a verdict (`close` or
-   `attention`) back via `submit_analysis`. Inside the code this layer is
+   `attention`) back via `submit_analysis`. With the optional
+   `OPENROUTER_API_KEY`, the operator can instead press a button and the server
+   sends pending requests to a model on OpenRouter (`server/src/ai/`). The MCP
+   handoff works either way. Inside the code this layer is
    still called "lens" (`lens.db`, `LensDb`).
 
 A second, purely code-driven layer runs first: a set of rules (trusted-admin
@@ -215,7 +218,7 @@ names a tool that isn't registered: always-on tools with UniFi off, every tool
 with UniFi stubbed (`UNIFI_ONLY_TOOLS` in `core.ts` lists the UniFi-only
 ones). The core also tells triage never to call UniFi write tools.
 
-There is no "Analyze this" click: the pipeline queues an `analysis_requests`
+Queueing needs no click: the pipeline queues an `analysis_requests`
 row (`queueForAnalysis`, at most one `pending` per finding) for every finding
 the rules don't close, including client findings, and for rechecks
 (`is_recheck`). The context bundle is **not stored at queue time** — it is
@@ -236,10 +239,41 @@ checked (fails closed), must cite at least one operator-backed entry
 (`operatorBackedEntryIds`, below). It also throws on an already-answered,
 cancelled or nonexistent request.
 
-`analysis_requests.source` (`'ai' | 'rule'`) distinguishes a Claude Code
-verdict from one the rule engine wrote directly (`closeByRule`); rule rows are
+`analysis_requests.source` (`'ai' | 'rule'`) distinguishes an AI verdict
+(`analyzed_by`: `claude_code` or `openrouter:<model>`) from one the rule engine wrote directly (`closeByRule`); rule rows are
 inserted already `answered`, never pass through `pending`, and the dashboard
 shows which produced a decision.
+
+### AI analysis (`server/src/ai/`)
+
+Optional: `config.ai` is null without `OPENROUTER_API_KEY`. Design:
+`docs/superpowers/specs/2026-12-23-openrouter-analysis-design.md`.
+
+- **No tools.** One request per finding, `provider: { zdr: true,
+  require_parameters: true }`, a single `model` and a strict `json_schema`. The
+  model reads attacker-influenced event text, so it can only answer. Context is
+  `buildAnalysisContext` cut down by `trimContext.ts` (no firewall rules, the
+  enricher's client network, `raw` or previous attempt) and tagged as untrusted; the answer
+  goes through `verdictSchema.ts` and then `applyAiVerdict`, with the guardrail
+  context from `analysis/guardrailContext.ts` that `submit_analysis` also uses.
+- **Runs** (`runner.ts`, `GET`/`POST /api/ai/run`): button-triggered only, one
+  at a time, sequential, at most 25 requests, status in memory. (`POST
+  /api/analysis/run` is the unrelated hourly checks.) An account or config
+  error stops the run; other failures move on to the next request. Requests
+  whose last attempt was an account error sort after all others, so one
+  content-specific 4xx can't pin the top of the queue. `GET /api/ai/run` (polled
+  every 2 s) has its own rate limit, outside the general `/api` one.
+- **Shared playbook text.** The verdict prompt (`VERDICT_PLAYBOOK`) and the MCP
+  playbook are joins of constants in `mcp/playbook/core.ts`. A section both
+  prompts use must be in `SHARED_SECTIONS` (a test checks each appears verbatim
+  in both), and the verdict prompt names no tool.
+- **Attempt bookkeeping.** Tokens and cost accumulate on the request over every
+  attempt. A failure leaves it pending with `last_attempt_*`/`last_error*`. A
+  rejection is sticky: later failures keep it, and queue runs skip the request
+  (`undecided` in `/api/queue`) until an event for its entity arrives after
+  `rejected_at`, which is the context-build time, not the failure time. A rejected verdict is never retried with its error fed back.
+- **The key never leaves `config`** except as the client's `Authorization`
+  header: not in either database, a response, a log line or an error message.
 
 ### Playbook (site knowledge)
 

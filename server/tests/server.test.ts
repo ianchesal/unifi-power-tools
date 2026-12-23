@@ -172,3 +172,26 @@ describe('createApp route precedence', () => {
     expect(Array.isArray(findings.body)).toBe(true);
   });
 });
+
+describe('createApp rate limits', () => {
+  it('lets the dashboard poll the AI run status without using up the /api budget', async () => {
+    const agent = await loginAgent(createApp(deps(), baseConfig));
+    // Past the general /api limit (300 per window), counting the login.
+    for (let i = 0; i < 310; i++) {
+      const poll = await agent.get('/api/ai/run');
+      expect(poll.status).toBe(200);
+    }
+    expect((await agent.get('/api/findings')).status).toBe(200);
+  });
+
+  it('still requires a session for the AI run status', async () => {
+    const res = await request(createApp(deps(), baseConfig)).get('/api/ai/run');
+    expect(res.status).toBe(401);
+  });
+
+  it('gives the AI run status its own limit', async () => {
+    const agent = await loginAgent(createApp(deps(), baseConfig));
+    const res = await agent.get('/api/ai/run');
+    expect(res.headers['ratelimit-limit']).toBe('1200');
+  });
+});

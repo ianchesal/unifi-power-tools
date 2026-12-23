@@ -2,7 +2,7 @@ import { Loader2, Play } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
-import { errorMessage, postJson } from '@/api';
+import { errorMessage, fetchJson, postJson } from '@/api';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -15,8 +15,13 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableRow } from '@/components/ui/table';
+import { AnalyzeQueueButton } from '@/findings/AnalyzeQueueButton';
+import { formatUsd, relativeTime } from '@/format';
+import { useAiRun } from '@/lib/aiRun';
 import { useRefresh } from '@/lib/refresh';
+import { useLatest } from '@/lib/useLatest';
 import { PageHeader } from '@/shell/PageHeader';
+import type { QueueStats, RunStatus } from '@/types';
 
 interface BackfillResult {
   checked: number;
@@ -42,6 +47,39 @@ const RULE_LABELS: Record<keyof BackfillResult['byRule'], string> = {
   exposed_host_scan: 'exposed-host-scan rule',
   ignored_signature: 'ignored-signature list',
 };
+
+// Status lives in the server's memory, so a restart forgets the last run.
+function lastRunText(run: RunStatus | null): string {
+  if (run?.state === 'running') return 'A run is in progress.';
+  if (!run?.started_at) return 'No run since the service started.';
+  return `Last run ${relativeTime(run.finished_at) ?? 'at an unknown time'}: ${run.done} analyzed, ${run.closed} closed, ${run.attention} need you, ${run.rejected} rejected, ${run.failed} failed · ${formatUsd(run.cost_usd)}`;
+}
+
+function AiAnalysisCard() {
+  const { key } = useRefresh();
+  const { info } = useAiRun();
+  const queue = useLatest(() => fetchJson<QueueStats>('/api/queue'), [key]).data;
+  if (!info?.ai_enabled) return null;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>AI analysis</CardTitle>
+        <CardDescription>
+          Sends findings still waiting on AI to {info.model} through OpenRouter, which closes each one or marks it as needing you.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-1 text-sm">
+        <p>{lastRunText(info.run)}</p>
+        {info.run?.state === 'idle' && info.run.first_error && <p className="text-critical">{info.run.first_error}</p>}
+        <p>Total AI spend: {formatUsd(info.total_cost_usd)}</p>
+      </CardContent>
+      <CardFooter>
+        <AnalyzeQueueButton queue={queue} />
+      </CardFooter>
+    </Card>
+  );
+}
 
 export function AdminPage() {
   const { refresh } = useRefresh();
@@ -78,6 +116,7 @@ export function AdminPage() {
     <>
       <PageHeader title="Admin" subtitle="Maintenance actions for unifi-power-tools" />
       <div className="grid max-w-3xl gap-6 p-4 md:p-6">
+        <AiAnalysisCard />
         <Card>
           <CardHeader>
             <CardTitle>Rule-triage backfill</CardTitle>

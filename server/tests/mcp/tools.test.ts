@@ -83,6 +83,7 @@ describe('MCP analysis tools', () => {
       closed_by: 'ai',
       closed_reason: 'benign',
     });
+    expect(getAnalysisRequest(lensDb, request.id)?.analyzed_by).toBe('claude_code');
 
     const after = await call(client, 'get_pending_analyses', {});
     expect(JSON.parse(after.text)).toEqual([]);

@@ -29,6 +29,7 @@ function config(): Config {
     dashboardPassword: 'test-password',
     trustProxy: null,
     unifi: null,
+    ai: null,
   };
 }
 
@@ -72,5 +73,22 @@ describe('start', () => {
     } finally {
       await new Promise<void>((resolve) => squatter.close(() => resolve()));
     }
+  });
+
+  it.each([
+    [null, 'AI: not configured'],
+    [
+      { apiKey: 'sk-or-test-0123456789', model: 'test/model', timeoutMs: 1000 },
+      'AI: OpenRouter test/model',
+    ],
+  ])('logs whether AI is configured, never the key (%#)', async (ai, expected) => {
+    const lines: string[] = [];
+    const log = (msg: string, ...args: unknown[]) => {
+      lines.push([msg, ...args].map(String).join(' '));
+    };
+    const running = await start({ ...config(), ai }, { error: log, warn: log, info: log, debug: log });
+    await running.stop();
+    expect(lines).toContain(expected);
+    expect(lines.join('\n')).not.toContain('sk-or-test');
   });
 });

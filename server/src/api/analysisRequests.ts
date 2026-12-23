@@ -1,9 +1,11 @@
 import { Router } from 'express';
+import { undecidedRequests } from '../ai/runner.js';
 import {
   getAnalysisRequestsForFinding,
   getPendingAnalysisRequests,
   getQueueStats,
 } from '../db/analysisRequestsStore.js';
+import type { EventsDb } from '../db/eventsDb.js';
 import type { LensDb } from '../db/lensDb.js';
 
 // `context` is the MCP handoff bundle; the dashboard never needs it.
@@ -13,9 +15,8 @@ function stripContext<T extends { context?: unknown }>(row: T): Omit<T, 'context
 }
 
 // Analysis requests are queued by the pipeline and their context is built when
-// a Claude Code session fetches them (see mcp/context.ts), so this router is
-// read-only.
-export function createAnalysisRequestsRouter(lensDb: LensDb): Router {
+// they are analyzed (see mcp/context.ts), so this router is read-only.
+export function createAnalysisRequestsRouter(lensDb: LensDb, eventsDb: EventsDb): Router {
   const router = Router();
 
   router.get('/analysis-requests', (req, res) => {
@@ -28,7 +29,16 @@ export function createAnalysisRequestsRouter(lensDb: LensDb): Router {
   });
 
   router.get('/queue', (_req, res) => {
-    res.json(getQueueStats(lensDb));
+    // Reported with AI off too: a rejection outlives the key that caused it.
+    const undecided = undecidedRequests(lensDb, eventsDb).map((r) => ({
+      request_id: r.id,
+      finding_id: r.finding_id,
+      entity_type: r.entity_type,
+      entity_key: r.entity_key,
+      last_error: r.last_error,
+      rejected_at: r.rejected_at,
+    }));
+    res.json({ ...getQueueStats(lensDb), undecided });
   });
 
   return router;

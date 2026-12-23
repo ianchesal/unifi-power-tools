@@ -18,7 +18,8 @@ function seededEventsDb(
     `CREATE TABLE events (id INTEGER PRIMARY KEY, received_at TEXT, event_time TEXT,
      category TEXT, subcategory TEXT, severity INTEGER, name TEXT, source_ip TEXT,
      dest_ip TEXT, source_port INTEGER, dest_port INTEGER, protocol TEXT, action TEXT,
-     signature TEXT, message TEXT, device_host TEXT, raw TEXT, parsed INTEGER)`
+     signature TEXT, message TEXT, device_host TEXT, raw TEXT, parsed INTEGER,
+       source_client_name TEXT, source_client_mac TEXT, dest_client_name TEXT, dest_client_mac TEXT)`
   );
   const stmt = conn.prepare(
     `INSERT INTO events (received_at, category, signature, source_ip, action, raw, parsed)
@@ -48,7 +49,7 @@ function appFor(db: Db, eventsDb: EventsDb | null = null) {
   const app = express();
   app.use(express.json());
   app.use('/api', createFindingsRouter(db, eventsDb));
-  app.use('/api', createAnalysisRequestsRouter(db));
+  app.use('/api', createAnalysisRequestsRouter(db, eventsDb ?? seededEventsDb([])));
   return app;
 }
 
@@ -201,7 +202,9 @@ describe('findings API', () => {
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('triaging');
     const pending = await request(app).get(`/api/analysis-requests?findingId=${f.id}`);
-    expect(pending.body.filter((r: { status: string }) => r.status === 'pending')).toHaveLength(1);
+    const queued = pending.body.filter((r: { status: string }) => r.status === 'pending');
+    expect(queued).toHaveLength(1);
+    expect(res.body.pending_request_id).toBe(queued[0].id);
   });
 
   it('POST to an unknown id → 404', async () => {
@@ -260,6 +263,7 @@ describe('findings API', () => {
       count: 1,
       oldest_created_at: '2026-11-25T02:00:00.000Z',
       last_answered_at: '2026-11-25T01:00:00.000Z',
+      undecided: [],
     });
   });
 

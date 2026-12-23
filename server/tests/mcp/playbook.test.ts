@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assemblePlaybook, NO_SITE_ENTRIES_SECTION } from '../../src/mcp/playbook/assemble.js';
+import { assemblePlaybook, assembleVerdictPlaybook, NO_SITE_ENTRIES_SECTION } from '../../src/mcp/playbook/assemble.js';
 import { CORE_PLAYBOOK } from '../../src/mcp/playbook/core.js';
 
 const SECTIONS = [
@@ -41,8 +41,11 @@ describe('core playbook', () => {
   });
 
   it('contains no IPv4 literal outside the RFC 5737 documentation ranges', () => {
-    const ips = CORE_PLAYBOOK.match(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g) ?? [];
-    for (const ip of ips) expect(ip).toMatch(/^(192\.0\.2|198\.51\.100|203\.0\.113)\./);
+    const verdict = assembleVerdictPlaybook({ trustedAdminNames: [], entries: [] });
+    for (const text of [CORE_PLAYBOOK, verdict]) {
+      const ips = text.match(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g) ?? [];
+      for (const ip of ips) expect(ip).toMatch(/^(192\.0\.2|198\.51\.100|203\.0\.113)\./);
+    }
   });
 });
 

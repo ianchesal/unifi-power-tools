@@ -4,7 +4,11 @@ import type { ClosedBy, Finding } from '../analysis/findings.js';
 import { FindingNotFoundError, TransitionError } from '../analysis/findings.js';
 import { splitSignatureKey } from '../analysis/newEntity.js';
 import { humanClose, humanReopen, reanalyze } from '../analysis/pipeline.js';
-import { type AnalysisSummaryRow, latestAnsweredAnalyses } from '../db/analysisRequestsStore.js';
+import {
+  type AnalysisSummaryRow,
+  getPendingRequestForFinding,
+  latestAnsweredAnalyses,
+} from '../db/analysisRequestsStore.js';
 import {
   eventsForClientMac,
   eventsForSignature,
@@ -173,7 +177,7 @@ export function createFindingsRouter(
   });
 
   // Shared error mapping for the three state-changing POSTs.
-  function act(req: Request, res: Response, run: (id: number, nowIso: string) => Finding): void {
+  function act(req: Request, res: Response, run: (id: number, nowIso: string) => object): void {
     try {
       res.json(run(Number(req.params.id), new Date().toISOString()));
     } catch (err) {
@@ -207,7 +211,11 @@ export function createFindingsRouter(
   });
 
   router.post('/findings/:id/reanalyze', (req, res) => {
-    act(req, res, (id, now) => reanalyze(lensDb, id, now));
+    act(req, res, (id, now) => ({
+      ...reanalyze(lensDb, id, now),
+      // So the dashboard can run AI on exactly the request it just queued.
+      pending_request_id: getPendingRequestForFinding(lensDb, id)?.id,
+    }));
   });
 
   // Named "activity" rather than "events" — ad blockers and privacy

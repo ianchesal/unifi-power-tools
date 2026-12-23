@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TodayPage } from '@/pages/TodayPage';
+import { aiOn, makeQueue, makeUndecided, settle } from './fixtures/ai';
 import { SHELL_ROUTES, mockApi } from './fixtures/api';
 import { makeFinding } from './fixtures/finding';
 import { renderPage } from './fixtures/render';
@@ -80,7 +81,7 @@ test('findings waiting for AI offer the triage command', async () => {
     ...SHELL_ROUTES,
     '/api/findings': [],
     '/api/findings-summary': summary(now()),
-    '/api/queue': { count: 2, oldest_created_at: now(), last_answered_at: null },
+    '/api/queue': makeQueue({ count: 2, oldest_created_at: now() }),
   });
   renderPage(<TodayPage />);
   await userEvent.click(await screen.findByRole('button', { name: 'Copy command' }));
@@ -93,4 +94,50 @@ test('a failed load says so rather than claiming all is well', async () => {
   renderPage(<TodayPage />);
   expect(await screen.findByText(/Couldn't load findings:/)).toBeInTheDocument();
   expect(screen.queryByText('Nothing needs you')).toBeNull();
+});
+
+const waiting = makeQueue({ count: 2, oldest_created_at: now() });
+
+test('no AI controls when disabled', async () => {
+  mockApi({ ...SHELL_ROUTES, '/api/findings': [], '/api/findings-summary': summary(now()), '/api/queue': waiting });
+  renderPage(<TodayPage />);
+  expect(await screen.findByRole('button', { name: 'Copy command' })).toBeInTheDocument();
+  await settle();
+  expect(screen.queryByRole('button', { name: 'Analyze queue' })).toBeNull();
+});
+
+test('AI on offers Analyze queue on the all-clear card', async () => {
+  mockApi({ ...SHELL_ROUTES, '/api/findings': [], '/api/findings-summary': summary(now()), '/api/queue': waiting, '/api/ai/run': aiOn() });
+  renderPage(<TodayPage />);
+  expect(await screen.findByRole('button', { name: 'Analyze queue' })).toBeEnabled();
+});
+
+test('AI on offers Analyze queue beside the waiting count', async () => {
+  mockApi({ ...SHELL_ROUTES, '/api/findings': two, '/api/queue': waiting, '/api/ai/run': aiOn() });
+  renderPage(<TodayPage />);
+  expect(await screen.findByRole('button', { name: 'Analyze queue' })).toBeEnabled();
+  expect(screen.getByRole('link', { name: /2 more findings are waiting for AI/ })).toBeInTheDocument();
+});
+
+test('undecided list on Today', async () => {
+  const queue = makeQueue({ count: 1, oldest_created_at: now(), undecided: [makeUndecided(9)] });
+  mockApi({ ...SHELL_ROUTES, '/api/findings': [], '/api/findings-summary': summary(now()), '/api/queue': queue });
+  renderPage(<TodayPage />);
+  expect(await screen.findByText("1 request the AI couldn't decide: open it or run Claude Code")).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '192.0.2.50' })).toHaveAttribute('href', '/findings/9');
+});
+
+test('several undecided requests are listed beside an open finding', async () => {
+  const queue = makeQueue({ count: 2, undecided: [makeUndecided(9), makeUndecided(10, '192.0.2.51')] });
+  mockApi({ ...SHELL_ROUTES, '/api/findings': two, '/api/queue': queue });
+  renderPage(<TodayPage />);
+  expect(await screen.findByText("2 requests the AI couldn't decide: open them or run Claude Code")).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: '192.0.2.51' })).toHaveAttribute('href', '/findings/10');
+});
+
+test('no undecided requests, no list', async () => {
+  mockApi({ ...SHELL_ROUTES, '/api/findings': [], '/api/findings-summary': summary(now()), '/api/queue': waiting });
+  renderPage(<TodayPage />);
+  await screen.findByRole('button', { name: 'Copy command' });
+  expect(screen.queryByText(/couldn't decide/)).toBeNull();
 });

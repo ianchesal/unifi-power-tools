@@ -191,6 +191,22 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       );
     `,
   },
+  {
+    // In-app AI analysis: who analysed a request, what it cost, and failed attempts.
+    version: 7,
+    sql: `
+      ALTER TABLE analysis_requests ADD COLUMN analyzed_by TEXT;
+      ALTER TABLE analysis_requests ADD COLUMN tokens_in INTEGER;
+      ALTER TABLE analysis_requests ADD COLUMN tokens_cached INTEGER;
+      ALTER TABLE analysis_requests ADD COLUMN tokens_out INTEGER;
+      ALTER TABLE analysis_requests ADD COLUMN cost_usd REAL;
+      ALTER TABLE analysis_requests ADD COLUMN last_attempt_at TEXT;
+      ALTER TABLE analysis_requests ADD COLUMN last_attempt_by TEXT;
+      ALTER TABLE analysis_requests ADD COLUMN last_error TEXT;
+      ALTER TABLE analysis_requests ADD COLUMN last_error_kind TEXT;
+      ALTER TABLE analysis_requests ADD COLUMN rejected_at TEXT;
+    `,
+  },
 ];
 
 export function openLensDb(path: string): LensDb {
