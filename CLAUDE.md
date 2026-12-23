@@ -252,8 +252,8 @@ Optional: `config.ai` is null without `OPENROUTER_API_KEY`. Design:
 - **No tools.** One request per finding, `provider: { zdr: true,
   require_parameters: true }`, a single `model` and a strict `json_schema`. The
   model reads attacker-influenced event text, so it can only answer. Context is
-  `buildAnalysisContext` cut down by `trimContext.ts` (no firewall rules,
-  network names, `raw` or previous attempt) and tagged as untrusted; the answer
+  `buildAnalysisContext` cut down by `trimContext.ts` (no firewall rules, the
+  enricher's client network, `raw` or previous attempt) and tagged as untrusted; the answer
   goes through `verdictSchema.ts` and then `applyAiVerdict`, with the guardrail
   context from `analysis/guardrailContext.ts` that `submit_analysis` also uses.
 - **Runs** (`runner.ts`, `GET`/`POST /api/ai/run`): button-triggered only, one

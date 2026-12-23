@@ -412,16 +412,18 @@ analysis queue itself. It is off unless you set the key, and nothing runs on a
 schedule: a run starts only when you press a button.
 
 - **Analyze queue** (Today and `/admin`) takes up to 25 pending findings, highest
-  severity first, one call each. One run happens at a time.
+  severity first, one at a time. One run happens at a time.
 - **Analyze now**, on a finding still waiting for AI, takes that one.
-- **Re-analyze** queues a finding and analyzes it in the same click.
+- **Re-analyze** queues a finding and analyzes it in the same click. If a run is
+  already going, the finding stays queued.
 
 The model gets no tools. Its answer must match a fixed JSON schema and then pass
 the same [verdict guardrails](#verdict-guardrails) as a Claude Code verdict. A
 rejected verdict is not retried: queue runs skip that finding until new events
 arrive for it, and Today lists it so you can open it (**Analyze now** tries it
-again) or run Claude Code. Each verdict shows its model and cost, and `/admin`
-shows the last run and total spend. Reviewing your feedback and proposing
+again) or run Claude Code. An AI verdict shows who gave it (the model, or Claude
+Code) and any OpenRouter cost, and `/admin` shows the last run since the service
+started and total spend. Reviewing your feedback and proposing
 playbook changes stay with Claude Code.
 
 The MCP flow still works for everyone, with or without a key.
@@ -438,20 +440,26 @@ Setting either of the last two without the key fails startup.
 
 ### What is sent, and to whom
 
-For each finding, one request goes to OpenRouter, which passes it to the
-provider serving your model. It contains:
+Each finding is sent on its own to OpenRouter, which passes it to the provider
+serving your model. An unusable answer is retried once. A request contains:
 
 - the triage instructions, your `TRUSTED_ADMIN_NAMES` and your active playbook
   entries;
 - the finding, its history (including your notes) and earlier verdicts;
 - up to 20 recent events without their raw CEF line, each message cut at 500
-  characters. They include IP and MAC addresses, client names and any homelab
-  host and service names that match;
+  characters. They include IP and MAC addresses, client names and, for a
+  destination in your homelab services file, that host's label and notes and the
+  matching service's name and description;
 - daily volume counts, activity since the last decision, and the client's name
   from the UniFi controller.
 
-The UniFi firewall rule list and the network a client is on are not sent.
-Every request asks OpenRouter for zero-data-retention (ZDR) providers only.
+The UniFi firewall rule list and the controller's record of which network a
+client is on are left out. Event messages and signatures are sent as the gateway
+wrote them, so they can name WiFi networks, access points, firewall or IPS
+policies and admins.
+
+Every analysis request asks OpenRouter for zero-data-retention (ZDR) providers
+only.
 
 ### Set up the OpenRouter account
 
