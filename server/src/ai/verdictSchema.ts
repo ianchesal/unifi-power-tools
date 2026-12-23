@@ -87,16 +87,25 @@ export function parseModelVerdict(content: string, sentEntryIds: ReadonlySet<num
     };
   }
 
+  const summary = clean(answer.summary, SUMMARY_MAX_CHARS);
+  const reasoning = clean(
+    [answer.observations.trim(), answer.reasoning.trim()].filter(Boolean).join('\n\n'),
+    TEXT_MAX_CHARS
+  );
+  // A blank field is a formatting failure, which is retried; a guardrail
+  // rejection of the same verdict never would be.
+  const blank = [!summary && 'summary', !reasoning && 'reasoning'].filter(Boolean);
+  if (blank.length > 0) {
+    return { ok: false, kind: 'invalid_output', message: `blank: ${blank.join(', ')}` };
+  }
+
   return {
     ok: true,
     input: {
       verdict: answer.verdict,
       risk_level: answer.risk_level,
-      summary: clean(answer.summary, SUMMARY_MAX_CHARS),
-      reasoning: clean(
-        `${answer.observations.trim()}\n\n${answer.reasoning.trim()}`,
-        TEXT_MAX_CHARS
-      ),
+      summary,
+      reasoning,
       recommended_action: clean(answer.recommended_action, TEXT_MAX_CHARS) || undefined,
       why_now: clean(answer.why_now, TEXT_MAX_CHARS) || undefined,
       cited_entries: answer.cited_entries,

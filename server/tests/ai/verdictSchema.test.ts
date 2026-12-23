@@ -98,6 +98,17 @@ describe('parseModelVerdict', () => {
     expect(failureKind(content)).toBe('invalid_output');
   });
 
+  it.each([
+    ['a whitespace-only summary', json({ summary: '  \n ' })],
+    ['blank observations and reasoning', json({ observations: ' ', reasoning: '' })],
+  ])('%s → invalid_output', (_name, content) => {
+    expect(failureKind(content)).toBe('invalid_output');
+  });
+
+  it('leaves no separator behind blank observations', () => {
+    expect(parsed(json({ observations: '  ' })).reasoning).toBe('All were dropped at the gateway.');
+  });
+
   it('does not echo the content in an invalid JSON message', () => {
     const result = parseModelVerdict('hunter2 is not JSON', NONE);
     expect(result).toMatchObject({ ok: false, message: expect.not.stringContaining('hunter2') });
