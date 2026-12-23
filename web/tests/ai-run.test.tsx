@@ -7,6 +7,8 @@ import { renderPage } from './fixtures/render';
 
 const AFTER_POLL = { timeout: 3500 };
 const button = (name = 'Analyze queue') => screen.findByRole('button', { name });
+// Sonner marks each toast with its kind.
+const toastType = (el: HTMLElement) => el.closest('[data-sonner-toast]')?.getAttribute('data-type');
 
 test('Analyze queue starts a run, shows progress, then sums it up', async () => {
   let info = aiOn();
@@ -16,7 +18,8 @@ test('Analyze queue starts a run, shows progress, then sums it up', async () => 
   expect(api.calls.find((c) => c.method === 'POST')?.body).toEqual({});
   expect(await button('Analyzing 1/3…')).toBeDisabled();
   info = aiOn(running({ state: 'idle', done: 3, closed: 1, attention: 1, rejected: 1, cost_usd: 0.0012 }));
-  expect(await screen.findByText('Analyzed 3: 1 closed, 1 need you, 1 rejected · $0.0012', {}, AFTER_POLL)).toBeInTheDocument();
+  const summary = await screen.findByText('Analyzed 3: 1 closed, 1 need you, 1 rejected · $0.0012', {}, AFTER_POLL);
+  expect(toastType(summary)).toBe('success');
   expect(await button()).toBeEnabled();
   // Mount, the poll that saw it finish, then the app-wide refresh.
   await waitFor(() => expect(api.calls.filter((c) => c.method === 'GET')).toHaveLength(3));
@@ -28,8 +31,19 @@ test('a run already going on load is followed, and its first error is shown', as
   renderPage(<AnalyzeQueueButton queue={makeQueue({ count: 3 })} />);
   expect(await button('Analyzing 2/3…')).toBeDisabled();
   info = aiOn(running({ state: 'idle', done: 2, closed: 1, failed: 1, first_error: 'out of credits' }));
-  expect(await screen.findByText('out of credits', {}, AFTER_POLL)).toBeInTheDocument();
-  expect(screen.getByText('Analyzed 2: 1 closed, 0 need you, 0 rejected · $0.0000')).toBeInTheDocument();
+  expect(toastType(await screen.findByText('out of credits', {}, AFTER_POLL))).toBe('error');
+  const summary = screen.getByText('Analyzed 2: 1 closed, 0 need you, 0 rejected, 1 failed · $0.0000');
+  expect(toastType(summary)).toBe('warning');
+});
+
+test('failed requests make the summary a warning, even with no first error', async () => {
+  let info = aiOn(running());
+  mockApi({ '/api/ai/run': () => info });
+  renderPage(<AnalyzeQueueButton queue={makeQueue({ count: 3 })} />);
+  await button('Analyzing 1/3…');
+  info = aiOn(running({ state: 'idle', done: 3, closed: 2, failed: 1, cost_usd: 0.001 }));
+  const summary = await screen.findByText('Analyzed 3: 2 closed, 0 need you, 0 rejected, 1 failed · $0.0010', {}, AFTER_POLL);
+  expect(toastType(summary)).toBe('warning');
 });
 
 test('double start shows an info toast', async () => {

@@ -18,10 +18,12 @@ const AiRunContext = createContext<AiRun>({ info: null, start: async () => {} })
 function announce(run: RunStatus) {
   // No start time: the server restarted mid-run and has nothing to report.
   if (run.started_at === null) return;
+  const failed = run.failed > 0 ? `, ${run.failed} failed` : '';
   const skipped = run.ineligible > 0 ? ` · ${run.ineligible} skipped as undecided` : '';
-  toast.success(
-    `Analyzed ${run.done}: ${run.closed} closed, ${run.attention} need you, ${run.rejected} rejected · ${formatUsd(run.cost_usd)}${skipped}`
-  );
+  const summary = `Analyzed ${run.done}: ${run.closed} closed, ${run.attention} need you, ${run.rejected} rejected${failed} · ${formatUsd(run.cost_usd)}${skipped}`;
+  // A run that failed somewhere isn't reported as a success.
+  if (run.failed > 0 || run.first_error) toast.warning(summary);
+  else toast.success(summary);
   if (run.first_error) toast.error(run.first_error);
 }
 
