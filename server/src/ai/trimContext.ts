@@ -6,20 +6,32 @@ import type { AnalysisContext, PriorAnalysis } from '../mcp/context.js';
 const MESSAGE_MAX_CHARS = 500;
 const TAG = 'untrusted_finding_context';
 
-type TrimmedEvent = Omit<AnalysisContext['recentEvents'][number], 'raw'>;
+type ContextEvent = AnalysisContext['recentEvents'][number];
 
+type TrimmedEvent = Pick<
+  ContextEvent,
+  | 'id'
+  | 'received_at'
+  | 'category'
+  | 'severity'
+  | 'source_ip'
+  | 'dest_ip'
+  | 'dest_port'
+  | 'action'
+  | 'signature'
+  | 'message'
+  | 'source_client_name'
+  | 'source_client_mac'
+  | 'dest_client_name'
+  | 'homelab'
+>;
+
+// `reasoning` is the stored `recommendation` column, named as the verdict
+// prompt's description of the bundle names it.
 type TrimmedPriorAnalysis = Pick<
   PriorAnalysis,
-  | 'id'
-  | 'source'
-  | 'verdict'
-  | 'risk_level'
-  | 'summary'
-  | 'recommendation'
-  | 'why_now'
-  | 'answered_at'
-  | 'analyzed_by'
->;
+  'id' | 'source' | 'verdict' | 'risk_level' | 'summary' | 'why_now' | 'answered_at' | 'analyzed_by'
+> & { reasoning: PriorAnalysis['recommendation'] };
 
 export type TrimmedContext = Omit<
   AnalysisContext,
@@ -34,10 +46,29 @@ export type TrimmedContext = Omit<
   prior_analyses: TrimmedPriorAnalysis[];
 };
 
-function trimEvent({ raw: _raw, ...event }: AnalysisContext['recentEvents'][number]): TrimmedEvent {
-  const { message } = event;
-  if (message === null || message.length <= MESSAGE_MAX_CHARS) return event;
-  return { ...event, message: `${message.slice(0, MESSAGE_MAX_CHARS)}…` };
+// Listed, not spread: a new event column (or ClientStoredEvent's extra ones,
+// such as dest_client_mac) is not sent unless it is added here. raw is never sent.
+function trimEvent(e: ContextEvent): TrimmedEvent {
+  const { message } = e;
+  return {
+    id: e.id,
+    received_at: e.received_at,
+    category: e.category,
+    severity: e.severity,
+    source_ip: e.source_ip,
+    dest_ip: e.dest_ip,
+    dest_port: e.dest_port,
+    action: e.action,
+    signature: e.signature,
+    message:
+      message === null || message.length <= MESSAGE_MAX_CHARS
+        ? message
+        : `${message.slice(0, MESSAGE_MAX_CHARS)}…`,
+    source_client_name: e.source_client_name,
+    source_client_mac: e.source_client_mac,
+    dest_client_name: e.dest_client_name,
+    homelab: e.homelab,
+  };
 }
 
 function trimPrior(p: PriorAnalysis): TrimmedPriorAnalysis {
@@ -47,15 +78,16 @@ function trimPrior(p: PriorAnalysis): TrimmedPriorAnalysis {
     verdict: p.verdict,
     risk_level: p.risk_level,
     summary: p.summary,
-    recommendation: p.recommendation,
+    reasoning: p.recommendation,
     why_now: p.why_now,
     answered_at: p.answered_at,
     analyzed_by: p.analyzed_by,
   };
 }
 
-// Fields are listed, not spread, so a new one on AnalysisContext is a type
-// error here rather than something silently sent to a third party.
+// Fields are listed, not spread, so nothing new is silently sent to a third
+// party: a new AnalysisContext field is a type error here, and a new event or
+// prior-analysis column is left out by trimEvent and trimPrior.
 // previous_automated_attempt stays behind: a rejection message says what to
 // change to pass the guardrail.
 export function trimForModel(ctx: AnalysisContext): TrimmedContext {

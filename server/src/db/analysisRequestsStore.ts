@@ -176,10 +176,12 @@ export function recordAiVerdict(
 
 // Notes a failed attempt on a pending request. A rejection is sticky: a later
 // failure of another kind moves last_attempt_* but keeps the rejection.
+// rejectedAt (default `at`) is when the evidence the rejected verdict saw was
+// gathered: an event after it re-admits the request to queue runs.
 export function recordAttemptFailure(
   db: LensDb,
   id: number,
-  f: { at: string; by: string; error: string; kind: AttemptErrorKind }
+  f: { at: string; by: string; error: string; kind: AttemptErrorKind; rejectedAt?: string }
 ): void {
   // SET expressions all see the row as it was before this update.
   db.conn
@@ -190,10 +192,17 @@ export function recordAttemptFailure(
          last_error = CASE WHEN last_error_kind IS 'rejected' AND $kind <> 'rejected'
            THEN last_error ELSE $error END,
          last_error_kind = CASE WHEN last_error_kind IS 'rejected' THEN 'rejected' ELSE $kind END,
-         rejected_at = CASE WHEN $kind = 'rejected' THEN $at ELSE rejected_at END
+         rejected_at = CASE WHEN $kind = 'rejected' THEN $rejectedAt ELSE rejected_at END
        WHERE id = $id AND status = 'pending'`
     )
-    .run({ $id: id, $at: f.at, $by: f.by, $error: f.error, $kind: f.kind });
+    .run({
+      $id: id,
+      $at: f.at,
+      $by: f.by,
+      $error: f.error,
+      $kind: f.kind,
+      $rejectedAt: f.rejectedAt ?? f.at,
+    });
 }
 
 // Usage is billed whatever became of the request, so this ignores its status.

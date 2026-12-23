@@ -7,7 +7,14 @@ import { getAnalysisRequest, recordAttemptFailure } from '../../src/db/analysisR
 import type { EventsDb } from '../../src/db/eventsDb.js';
 import { type LensDb, openLensDb } from '../../src/db/lensDb.js';
 import { seededEventsDb } from '../helpers.js';
-import { aiDeps, completion, fakeClient, queuedFor, verdictJson } from './fakes.js';
+import {
+  aiDeps,
+  completion,
+  fakeClient,
+  queuedFor,
+  silentLogger,
+  verdictJson,
+} from './fakes.js';
 
 const REJECTED_AT = '2026-06-21T00:00:00.000Z';
 const ip = (n: number) => `198.51.100.${n}`;
@@ -67,6 +74,31 @@ describe('eligibility', () => {
     });
 
     expect(eligibleRequests(lensDb, eventsDb)).toHaveLength(1);
+  });
+
+  it('an account-failed request goes after the others, whatever its severity', async () => {
+    const { lensDb, eventsDb, requests } = setup(2);
+    const [a, b] = requests;
+    lensDb.conn
+      .prepare('UPDATE findings SET severity_score = ? WHERE id = ?')
+      .run(90, a.finding_id);
+    lensDb.conn
+      .prepare('UPDATE findings SET severity_score = ? WHERE id = ?')
+      .run(10, b.finding_id);
+    expect(eligibleRequests(lensDb, eventsDb).map((r) => r.id)).toEqual([a.id, b.id]);
+    recordAttemptFailure(lensDb, a.id, {
+      at: REJECTED_AT,
+      by: 'openrouter:test',
+      error: 'OpenRouter returned HTTP 403: flagged',
+      kind: 'account',
+    });
+
+    expect(eligibleRequests(lensDb, eventsDb).map((r) => r.id)).toEqual([b.id, a.id]);
+    const client = fakeClient([closes]);
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, client));
+    runner.start({});
+    await runner.idle();
+    expect(client.calls[0].user).toContain(ip(2));
   });
 
   it('queue run takes at most 25 eligible', async () => {
@@ -246,5 +278,34 @@ describe('createAiRunner', () => {
     runner.start({});
     await expect(runner.idle()).resolves.toBeUndefined();
     expect(runner.status()).toMatchObject({ state: 'idle', failed: 1, done: 1 });
+  });
+
+  it('logs only the cleaned, redacted message when the analyzer throws', async () => {
+    const { lensDb, eventsDb } = setup(1);
+    const logger = silentLogger();
+    const deps = aiDeps(lensDb, eventsDb, fakeClient([closes]), {
+      logger,
+      redact: (s) => s.replaceAll('open', '[redacted]'),
+    });
+    const runner = createAiRunner({
+      ...deps,
+      client: {
+        model: 'm',
+        complete: async () => {
+          lensDb.conn.close();
+          throw new Error('boom');
+        },
+      },
+    });
+
+    runner.start({});
+    await runner.idle();
+
+    const runLines = logger.errors.filter((args) => String(args[0]).startsWith('AI run'));
+    expect(runLines).toHaveLength(1);
+    expect(runLines[0]).toHaveLength(1);
+    // The closed database's own error, passed through deps.redact.
+    expect(runLines[0][0]).toBe('AI run: request 1 could not be processed: database is not [redacted]');
+    expect(logger.errors.flat().some((a) => a instanceof Error)).toBe(false);
   });
 });

@@ -7,7 +7,12 @@ import { entityActivitySummary } from '../db/eventQueries.js';
 import type { EventsDb } from '../db/eventsDb.js';
 import type { LensDb } from '../db/lensDb.js';
 import { createLogger } from '../logger.js';
-import { type AiDeps, type AnalysisResult, analyzeRequestDetailed } from './analyzeRequest.js';
+import {
+  type AiDeps,
+  type AnalysisResult,
+  analyzeRequestDetailed,
+  sanitiser,
+} from './analyzeRequest.js';
 import { OpenRouterError } from './openrouterClient.js';
 
 // One OpenRouter run at a time, over the queue or one request, sequentially.
@@ -47,14 +52,20 @@ export function undecidedRequests(lensDb: LensDb, eventsDb: EventsDb): PendingAn
   return getPendingAnalysisRequests(lensDb).filter((r) => isUndecided(eventsDb, r));
 }
 
+// Severity order, except that requests whose last attempt hit an account-level
+// 4xx go last: a real account problem still stops the run on its first call,
+// but a 4xx caused by one request's content can't pin the top of the queue.
 export function eligibleRequests(
   lensDb: LensDb,
   eventsDb: EventsDb,
   limit = QUEUE_RUN_LIMIT
 ): PendingAnalysisRow[] {
-  return getPendingAnalysisRequests(lensDb)
-    .filter((r) => !isUndecided(eventsDb, r))
-    .slice(0, limit);
+  const eligible = getPendingAnalysisRequests(lensDb).filter((r) => !isUndecided(eventsDb, r));
+  const accountFailed = (r: PendingAnalysisRow) => r.last_error_kind === 'account';
+  return [...eligible.filter((r) => !accountFailed(r)), ...eligible.filter(accountFailed)].slice(
+    0,
+    limit
+  );
 }
 
 const IDLE: RunStatus = {
@@ -81,6 +92,9 @@ export function createAiRunner(deps: AiDeps): {
   idle(): Promise<void>;
 } {
   const logger = deps.logger ?? createLogger('info');
+  // Only the error's message is logged, cleaned the way stored errors are.
+  const sanitise = sanitiser(deps.redact ?? ((s) => s));
+  const errorText = (err: unknown) => sanitise(err instanceof Error ? err.message : String(err));
   const nowIso = () => new Date().toISOString();
   let current: RunStatus = { ...IDLE };
   let running: Promise<void> = Promise.resolve();
@@ -116,14 +130,14 @@ export function createAiRunner(deps: AiDeps): {
           result = await analyzeRequestDetailed(runDeps, id, nowIso);
         } catch (err) {
           // The analyzer records its own failures; this is recording itself failing.
-          logger.error(`AI run: request ${id} could not be processed`, err);
+          logger.error(`AI run: request ${id} could not be processed: ${errorText(err)}`);
           result = { outcome: 'failed', error: 'the request could not be processed' };
         }
         tally(status, result);
         if (typeof result.outcome === 'object') break;
       }
     } catch (err) {
-      logger.error('AI run failed', err);
+      logger.error(`AI run failed: ${errorText(err)}`);
       status.first_error ??= 'the run stopped on an internal error';
     } finally {
       status.state = 'idle';

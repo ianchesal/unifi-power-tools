@@ -41,7 +41,7 @@ export interface AnalysisResult {
 
 // Error text is stored and shown on the dashboard: one line, key-free, bounded.
 // Redact before cutting, so a cut can't leave part of the key behind.
-function sanitiser(redact: (s: string) => string) {
+export function sanitiser(redact: (s: string) => string) {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
   const CONTROL = /[\u0000-\u001f\u007f]/g;
   return (text: string) => redact(text).replace(CONTROL, ' ').slice(0, ERROR_MAX_CHARS);
@@ -69,9 +69,14 @@ export async function analyzeRequestDetailed(
   const sanitise = sanitiser(deps.redact ?? ((s) => s));
   const by = `openrouter:${client.model}`;
 
+  // When the context was built: a rejection is stamped with it, not with the
+  // failure time, so an event that arrived during the call (and may be what
+  // the guardrail rejected on) still counts as new evidence afterwards.
+  let contextBuiltAt: string | undefined;
   const fail = (kind: AttemptErrorKind, message: string): string => {
     const error = sanitise(message);
-    recordAttemptFailure(lensDb, requestId, { at: nowIso(), by, error, kind });
+    const rejectedAt = kind === 'rejected' ? contextBuiltAt : undefined;
+    recordAttemptFailure(lensDb, requestId, { at: nowIso(), by, error, kind, rejectedAt });
     return error;
   };
   // A request answered or cancelled while its call ran is skipped, not failed:
@@ -91,7 +96,8 @@ export async function analyzeRequestDetailed(
     const finding = getFindingById(lensDb, request.finding_id);
     if (!finding) return { outcome: 'skipped', error: null };
 
-    const context = await buildAnalysisContext(deps, request, finding, nowIso());
+    contextBuiltAt = nowIso();
+    const context = await buildAnalysisContext(deps, request, finding, contextBuiltAt);
     updateRequestContext(lensDb, requestId, context);
     const entries = activeSiteEntries(lensDb);
     const system = assembleVerdictPlaybook({

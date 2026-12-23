@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeRequest } from '../../src/ai/analyzeRequest.js';
+import { eligibleRequests, undecidedRequests } from '../../src/ai/runner.js';
 import { OpenRouterError } from '../../src/ai/openrouterClient.js';
 import { guardrailContextFor } from '../../src/analysis/guardrailContext.js';
 import { applyAiVerdict } from '../../src/analysis/pipeline.js';
@@ -358,5 +359,35 @@ describe('analyzeRequest', () => {
     expect(second.calls).toHaveLength(1);
     expect(second.calls[0].user).not.toContain(rejection);
     expect(second.calls[0].system).not.toContain(rejection);
+  });
+  it('stamps a rejection at context-build time, so an event during the call re-admits it', async () => {
+    const { lensDb, eventsDb, request } = setup();
+    const clock = { t: '2026-06-21T12:00:00.000Z' };
+    const client = fakeClient([
+      () => {
+        // Lands after the context was built, and is what the guardrail rejects on.
+        eventsDb.conn
+          .prepare(
+            `INSERT INTO events (received_at, category, signature, source_ip, action, raw, parsed)
+             VALUES ('2026-06-21T12:00:30.000Z', 'ips_alert', 'ET SCAN Something', ?, 'allowed', 'raw-line', 1)`
+          )
+          .run(IP);
+        clock.t = '2026-06-21T12:01:00.000Z';
+        return completion(verdictJson());
+      },
+    ]);
+
+    const outcome = await analyzeRequest(
+      aiDeps(lensDb, eventsDb, client),
+      request.id,
+      () => clock.t
+    );
+
+    expect(outcome).toBe('rejected');
+    const row = getAnalysisRequest(lensDb, request.id);
+    expect(row?.rejected_at).toBe('2026-06-21T12:00:00.000Z');
+    expect(row?.last_attempt_at).toBe('2026-06-21T12:01:00.000Z');
+    expect(undecidedRequests(lensDb, eventsDb)).toEqual([]);
+    expect(eligibleRequests(lensDb, eventsDb).map((r) => r.id)).toContain(request.id);
   });
 });

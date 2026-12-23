@@ -107,12 +107,43 @@ describe('trimForModel', () => {
       'analyzed_by',
       'answered_at',
       'id',
-      'recommendation',
+      'reasoning',
       'risk_level',
       'source',
       'summary',
       'verdict',
       'why_now',
+    ]);
+    // Named as the verdict prompt names it; the stored column is `recommendation`.
+    expect(t.prior_analyses[0].reasoning).toBe('because');
+  });
+
+  it('sends only the listed event fields', async () => {
+    const ctx = await bundle();
+    const withExtras = {
+      ...ctx,
+      recentEvents: ctx.recentEvents.map((e) => ({
+        ...e,
+        dest_client_mac: 'aa:bb:cc:dd:ee:ff',
+        some_new_column: 'not for the model',
+      })),
+    };
+    const t = trimForModel(withExtras);
+    expect(Object.keys(t.recentEvents[0]).sort()).toEqual([
+      'action',
+      'category',
+      'dest_client_name',
+      'dest_ip',
+      'dest_port',
+      'homelab',
+      'id',
+      'message',
+      'received_at',
+      'severity',
+      'signature',
+      'source_client_mac',
+      'source_client_name',
+      'source_ip',
     ]);
   });
 

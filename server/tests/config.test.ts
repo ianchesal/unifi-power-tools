@@ -210,6 +210,15 @@ describe('loadConfig', () => {
       expect(() => loadConfig()).toThrow(new RegExp(`${name}.*OPENROUTER_API_KEY`));
     });
 
+    it.each(['0', '-5', '5s', '0.5', 'abc', '1e3'])(
+      'OPENROUTER_TIMEOUT_MS=%s fails at startup',
+      (value) => {
+        process.env.OPENROUTER_API_KEY = 'sk-or-test';
+        process.env.OPENROUTER_TIMEOUT_MS = value;
+        expect(() => loadConfig()).toThrow(/OPENROUTER_TIMEOUT_MS must be a positive integer/);
+      }
+    );
+
     it('blank key is treated as unset', () => {
       process.env.OPENROUTER_API_KEY = '  ';
       expect(loadConfig().ai).toBeNull();

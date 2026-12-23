@@ -81,8 +81,19 @@ function loadAiConfig(): AiConfig | null {
   return {
     apiKey,
     model: process.env.OPENROUTER_MODEL?.trim() || 'anthropic/claude-haiku-5.5',
-    timeoutMs: parseIntEnv('OPENROUTER_TIMEOUT_MS', 60000),
+    timeoutMs: parsePositiveIntEnv('OPENROUTER_TIMEOUT_MS', 60000),
   };
+}
+
+// Whole digits only: parseInt would read "5s" as 5 and "0.5" as 0.
+function parsePositiveIntEnv(key: string, defaultValue: number): number {
+  const raw = process.env[key]?.trim();
+  if (!raw) return defaultValue;
+  const parsed = Number(raw);
+  if (!/^\d+$/.test(raw) || !Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw new Error(`Environment variable ${key} must be a positive integer, got: "${raw}"`);
+  }
+  return parsed;
 }
 
 function parseIntEnv(key: string, defaultValue: number): number {

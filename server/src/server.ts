@@ -50,11 +50,25 @@ export function createApp(deps: AppDeps, config: Config) {
   }
   // Separate budgets: a triage run makes 100+ /mcp calls, which must not lock
   // the dashboard out (or vice versa). Static assets aren't counted at all.
+  // The AI run status is polled every 2 s while a run is open, which alone
+  // would use up the dashboard's budget in 10 minutes, so it has its own.
+  const isAiRunStatus = (req: Request) =>
+    req.method === 'GET' && req.baseUrl === '/api' && req.path === '/ai/run';
   app.use(
     ['/api', '/ready'],
     rateLimit({
       windowMs: 15 * 60 * 1000,
       limit: 300,
+      standardHeaders: true,
+      legacyHeaders: false,
+      skip: isAiRunStatus,
+    })
+  );
+  app.get(
+    '/api/ai/run',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      limit: 1200,
       standardHeaders: true,
       legacyHeaders: false,
     })
