@@ -141,6 +141,28 @@ describe('createOpenRouterClient', () => {
     expect(s.bodies()).toHaveLength(2);
   });
 
+  it('does not remember low effort when low is rejected too', async () => {
+    const s = stub([reasoning400, reasoning400, () => res(200, OK)]);
+    const client = createOpenRouterClient(CFG, s.fetchImpl);
+    await failure(client.complete('a', 'b'));
+    await client.complete('a', 'c');
+    expect(s.bodies().map((b) => b.reasoning.effort)).toEqual(['none', 'low', 'none']);
+  });
+
+  it('does not remember low effort until a low request is accepted', async () => {
+    const s = stub([reasoning400, () => res(429, 'slow down'), () => res(200, OK)]);
+    const client = createOpenRouterClient(CFG, s.fetchImpl);
+    expect((await failure(client.complete('a', 'b'))).kind).toBe('transient');
+    await client.complete('a', 'c');
+    expect(s.bodies().map((b) => b.reasoning.effort)).toEqual(['none', 'low', 'none']);
+  });
+
+  it('does not retry a 400 that only names the schema property reasoning', async () => {
+    const s = stub([() => res(400, "Invalid schema: property 'reasoning' is not supported")]);
+    expect((await failure(complete(s))).kind).toBe('account');
+    expect(s.bodies()).toHaveLength(1);
+  });
+
   it('does not retry a reasoning 400 when it sent no reasoning', async () => {
     const s = stub([reasoning400], () => models(['structured_outputs']));
     expect((await failure(complete(s))).kind).toBe('account');
@@ -184,7 +206,11 @@ describe('createOpenRouterClient', () => {
 
   it('classifies a reasoning 400 as reasoning_effort', () => {
     expect(classifyHttpError(400, 'REASONING cannot be disabled')).toBe('reasoning_effort');
-    expect(classifyHttpError(422, 'reasoning')).toBe('account');
+    expect(classifyHttpError(422, 'reasoning is mandatory')).toBe('account');
+    expect(classifyHttpError(400, "property 'reasoning' is invalid")).toBe('account');
+    for (const word of ['effort', 'mandatory', 'required', 'disabled', 'NONE']) {
+      expect(classifyHttpError(400, `Reasoning: ${word}`)).toBe('reasoning_effort');
+    }
   });
 
   it('quotes at most 300 characters, redacting before it cuts', async () => {

@@ -35,7 +35,14 @@ export interface OpenRouterClient {
 
 export function classifyHttpError(status: number, bodyText: string): ErrorKind {
   if (status === 408 || status === 429 || status >= 500) return 'transient';
-  if (status === 400 && /reasoning/i.test(bodyText)) return 'reasoning_effort';
+  // 'reasoning' alone isn't enough: our verdict schema has a property of that name.
+  if (
+    status === 400 &&
+    /reasoning/i.test(bodyText) &&
+    /effort|mandatory|required|disabled|none/i.test(bodyText)
+  ) {
+    return 'reasoning_effort';
+  }
   return 'account';
 }
 
@@ -167,9 +174,11 @@ export function createOpenRouterClient(
     };
   }
 
-  async function complete(system: string, user: string): Promise<Completion> {
-    const params = await supportedParameters();
-    const sent = params.includes('reasoning') ? effort : null;
+  async function attempt(
+    system: string,
+    user: string,
+    sent: 'none' | 'low' | null
+  ): Promise<Completion> {
     try {
       const { status, text } = await request('/chat/completions', {
         model: cfg.model,
@@ -188,16 +197,20 @@ export function createOpenRouterClient(
           { role: 'user', content: user },
         ],
       });
+      // Remembered only once accepted: 'low' bills reasoning on every call.
+      if (sent === 'low') effort = 'low';
       return readCompletion(status, text);
     } catch (err) {
       if (!(err instanceof OpenRouterError) || err.kind !== 'reasoning_effort') throw err;
       // A model with mandatory reasoning rejects 'none'.
-      if (sent === 'none') {
-        effort = 'low';
-        return complete(system, user);
-      }
+      if (sent === 'none') return attempt(system, user, 'low');
       throw new OpenRouterError('account', err.message, err.status);
     }
+  }
+
+  async function complete(system: string, user: string): Promise<Completion> {
+    const params = await supportedParameters();
+    return attempt(system, user, params.includes('reasoning') ? effort : null);
   }
 
   return { model: cfg.model, complete };
