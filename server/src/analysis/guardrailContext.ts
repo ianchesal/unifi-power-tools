@@ -14,7 +14,7 @@ import type { VerdictContext } from './verdict.js';
 // context bundle's since_last_decision (sinceLastDecisionStart in
 // mcp/context.ts) starts at first_seen - 24h after internal_source reopens a
 // rule close, so the guardrail can count fewer alerts than the analyst was
-// shown. A GitHub issue for this is to be filed.
+// shown. Tracked in https://github.com/ianchesal/unifi-power-tools/issues/129.
 export function guardrailContextFor(
   deps: { lensDb: LensDb; eventsDb: EventsDb },
   requestId: number

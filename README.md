@@ -631,7 +631,7 @@ every `POST`/`PUT` there must send `Content-Type: application/json` (a body of
 | `HOMELAB_SERVICES_PATH` | no | `./data/homelab-services.json` | Path to a local, never-committed JSON file mapping LAN host IPs to the services running on them (e.g. a homelab server's Docker containers — see `server/homelab-services.example.json` for the shape). Analysis context labels event destinations that match an entry (e.g. `192.0.2.10:8989` → `sonarr`) instead of leaving them as bare IP:port. Missing file is a no-op — this enrichment is entirely optional |
 | `OPENROUTER_API_KEY` | no | *(unset)* | Turns on [AI analysis with OpenRouter](#ai-analysis-with-openrouter-optional) |
 | `OPENROUTER_MODEL` | no | `anthropic/claude-haiku-5.5` | The model it uses. Needs the key |
-| `OPENROUTER_TIMEOUT_MS` | no | `60000` | Per-request timeout for OpenRouter. Needs the key |
+| `OPENROUTER_TIMEOUT_MS` | no | `60000` | Per-request timeout for OpenRouter, in milliseconds (a positive integer). Needs the key |
 | `LOG_LEVEL` | no | `info` | `error` \| `warn` \| `info` \| `debug` |
 
 Removed in 2.0.0, and rejected at startup with the replacement named:

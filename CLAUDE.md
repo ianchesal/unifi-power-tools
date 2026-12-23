@@ -259,7 +259,10 @@ Optional: `config.ai` is null without `OPENROUTER_API_KEY`. Design:
 - **Runs** (`runner.ts`, `GET`/`POST /api/ai/run`): button-triggered only, one
   at a time, sequential, at most 25 requests, status in memory. (`POST
   /api/analysis/run` is the unrelated hourly checks.) An account or config
-  error stops the run; other failures move on to the next request.
+  error stops the run; other failures move on to the next request. Requests
+  whose last attempt was an account error sort after all others, so one
+  content-specific 4xx can't pin the top of the queue. `GET /api/ai/run` (polled
+  every 2 s) has its own rate limit, outside the general `/api` one.
 - **Shared playbook text.** The verdict prompt (`VERDICT_PLAYBOOK`) and the MCP
   playbook are joins of constants in `mcp/playbook/core.ts`. A section both
   prompts use must be in `SHARED_SECTIONS` (a test checks each appears verbatim
@@ -268,7 +271,7 @@ Optional: `config.ai` is null without `OPENROUTER_API_KEY`. Design:
   attempt. A failure leaves it pending with `last_attempt_*`/`last_error*`. A
   rejection is sticky: later failures keep it, and queue runs skip the request
   (`undecided` in `/api/queue`) until an event for its entity arrives after
-  `rejected_at`. A rejected verdict is never retried with its error fed back.
+  `rejected_at`, which is the context-build time, not the failure time. A rejected verdict is never retried with its error fed back.
 - **The key never leaves `config`** except as the client's `Authorization`
   header: not in either database, a response, a log line or an error message.
 

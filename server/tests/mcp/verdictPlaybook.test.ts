@@ -15,6 +15,7 @@ import {
   UNIFI_WRITES_MCP,
   VERDICT_EMPTY_FIELDS,
   VERDICT_FIELDS,
+  VERDICT_OBSERVATIONS_AND_CITATIONS,
 } from '../../src/mcp/playbook/core.js';
 import { createMcpServer } from '../../src/mcp/server.js';
 import { seededEventsDb, stubUnifiClient } from '../helpers.js';
@@ -108,6 +109,28 @@ describe('verdict playbook', () => {
     const mcp = assemblePlaybook(OPTS);
     expect(mcp).not.toContain(VERDICT_EMPTY_FIELDS);
     expect(mcp).not.toMatch(/empty string/);
+  });
+
+  it('describes observations and warns against loose citations on the verdict path only', () => {
+    expect(VERDICT_OBSERVATIONS_AND_CITATIONS).toContain(
+      '`observations` is what the events show, written before you decide'
+    );
+    expect(VERDICT_OBSERVATIONS_AND_CITATIONS).toContain(
+      'Cite an entry only if it really covers this case.'
+    );
+    expect(assembleVerdictPlaybook(OPTS)).toContain(VERDICT_OBSERVATIONS_AND_CITATIONS);
+    const mcp = assemblePlaybook(OPTS);
+    expect(mcp).not.toContain('really covers this case');
+    expect(mcp).not.toContain('`observations`');
+  });
+
+  it('tells MCP sessions previous_automated_attempt is information, not something to reword around', () => {
+    expect(CONTEXT_BUNDLE_MCP).toMatch(
+      /`previous_automated_attempt`: the last failed server-side \(OpenRouter\) attempt on this request/
+    );
+    expect(CONTEXT_BUNDLE_MCP).toContain('make the same decision the guardrails would');
+    expect(assemblePlaybook(OPTS)).toContain(CONTEXT_BUNDLE_MCP);
+    expect(assembleVerdictPlaybook(OPTS)).not.toContain('previous_automated_attempt');
   });
 
   it('says not to close when since_last_decision is null', () => {

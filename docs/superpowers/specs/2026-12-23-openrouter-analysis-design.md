@@ -417,3 +417,21 @@ new module and the shared playbook sections).
 
 Items marked "builder's call" above, plus module layout inside
 `server/src/ai/`, migration numbering, and UI copy.
+
+## Amendments (2026-12-23, implementation)
+
+- The routes are `GET`/`POST /api/ai/run`, not `/api/analysis/run`: that path
+  already existed (the hourly checks). Read "/api/analysis/run" above as
+  "/api/ai/run" wherever it means this feature.
+- `/api/queue` returns an `undecided` array (the rejected requests queue runs
+  skip), not an `undecided_count`.
+- `analysis_requests` gained a `rejected_at` column. A rejection is stamped with
+  the time the request's context was built, not the time the call failed, so an
+  event that arrives during the call still re-admits the request.
+- Requests whose last attempt hit an account-level error sort after all other
+  eligible requests (severity order within each group). An account error still
+  stops the run, but a 4xx caused by one request's content can no longer hold
+  the top of the queue.
+- `GET /api/ai/run` has its own rate limiter (1200 requests per 15 minutes) and
+  is skipped by the general `/api` limiter, so polling during a long run can't
+  lock the dashboard out. The session cookie is still required.

@@ -63,6 +63,10 @@ export const VERDICT_FIELDS = `Your verdict has:
 export const VERDICT_EMPTY_FIELDS =
   'Every field is required by the response schema: send an empty string for `recommended_action` on a `close`, and for `why_now` when this is not a recheck.';
 
+// Verdict-only: the MCP tool takes no `observations`.
+export const VERDICT_OBSERVATIONS_AND_CITATIONS =
+  '`observations` is what the events show, written before you decide; it is stored ahead of your `reasoning`. Cite an entry only if it really covers this case.';
+
 export const CONTEXT_BUNDLE_MCP = `## The context bundle
 
 - \`finding\`: the entity (\`source_ip\`, \`signature\` or \`client\`), its triggers, severity score, status and \`reopen_count\`.
@@ -72,7 +76,8 @@ export const CONTEXT_BUNDLE_MCP = `## The context bundle
 - \`baselineHistory\`: daily counts for a signature, for judging whether volume is unusual.
 - \`knownClient\` and \`firewallSummary\`: optional enrichment from the UniFi controller; either may be null.
 - \`since_last_decision\`: \`total\` events and \`unblocked_ips_alerts\` since the last decision (or since shortly before the finding first appeared, if it was never decided). The submit guardrail checks \`unblocked_ips_alerts\`. If \`since_last_decision\` is null, the events couldn't be checked: don't close, even if you have an entry to cite. Note it in the summary, and if the first context of the run comes back that way, stop and report an events DB problem instead of working the queue.
-- \`recheck\` (rechecks only): \`before\` and \`after\` activity summaries around the last decision.`;
+- \`recheck\` (rechecks only): \`before\` and \`after\` activity summaries around the last decision.
+- \`previous_automated_attempt\`: the last failed server-side (OpenRouter) attempt on this request, or null; for information only. A rejection there is not something to reword around: make the same decision the guardrails would.`;
 
 export const CONTEXT_BUNDLE_VERDICT = `## The context bundle
 
@@ -214,6 +219,7 @@ export const VERDICT_CORE = [
   UNTRUSTED_DATA_RULE,
   VERDICT_FIELDS,
   VERDICT_EMPTY_FIELDS,
+  VERDICT_OBSERVATIONS_AND_CITATIONS,
   CONTEXT_BUNDLE_VERDICT,
   CLOSE_OR_ATTENTION,
   GUARDRAIL_RULES,
