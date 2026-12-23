@@ -8,7 +8,7 @@ const POLL_MS = 2000;
 
 interface AiRun {
   info: AiRunInfo | null;
-  // busyMessage replaces the toast shown when the server answers 409.
+  // busyMessage replaces the toast shown when a run is already going.
   start: (body?: { request_id: number }, busyMessage?: string) => Promise<void>;
 }
 
@@ -70,13 +70,20 @@ export function AiRunProvider({ children }: { children: ReactNode }) {
         lastState.current = run.state;
         setInfo((i) => i && { ...i, run });
       } catch (err) {
-        if (err instanceof ApiError && err.status === 409) toast.info(busyMessage);
-        else toast.error(errorMessage(err));
+        // The server's two 409s: the request was answered elsewhere, or a run is going.
+        if (err instanceof ApiError && err.status === 409) {
+          if (err.message === 'request is not pending') {
+            toast.info('Already decided — refreshing');
+            refresh();
+            return;
+          }
+          toast.info(busyMessage);
+        } else toast.error(errorMessage(err));
         // Another tab's run, perhaps: pick it up.
         load();
       }
     },
-    [load]
+    [load, refresh]
   );
 
   const value = useMemo(() => ({ info, start }), [info, start]);

@@ -174,3 +174,21 @@ test('Re-analyze during a run leaves the request queued and says so', async () =
   expect(screen.queryByText('A run is already in progress')).toBeNull();
   expect(posts(api).map(([path]) => path)).toEqual(['/api/findings/1/reanalyze', '/api/ai/run']);
 });
+
+test('Analyze now on a request already answered says so and refreshes', async () => {
+  let rows = pending;
+  mockApi({
+    ...routes,
+    '/api/analysis-requests': () => rows,
+    '/api/ai/run': aiOn(),
+    'POST /api/ai/run': () => {
+      rows = [];
+      return [409, { error: 'request is not pending' }];
+    },
+  });
+  open(triaging());
+  await userEvent.click(await screen.findByRole('button', { name: 'Analyze now' }));
+  expect(await screen.findByText('Already decided — refreshing')).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Analyze now' })).toBeNull());
+  expect(screen.queryByText('A run is already in progress')).toBeNull();
+});
