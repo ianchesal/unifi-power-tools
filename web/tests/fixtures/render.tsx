@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import App from '@/App';
 import { SidebarProvider } from '@/components/ui/sidebar';
+import { AiRunProvider } from '@/lib/aiRun';
 import { RefreshProvider } from '@/lib/refresh';
 import { Providers } from '@/providers';
 
@@ -22,7 +23,9 @@ export function renderApp(path = '/') {
 export function renderPage(ui: ReactNode, path = '/') {
   return renderWithProviders(
     <RefreshProvider>
-      <SidebarProvider>{ui}</SidebarProvider>
+      <AiRunProvider>
+        <SidebarProvider>{ui}</SidebarProvider>
+      </AiRunProvider>
     </RefreshProvider>,
     path
   );

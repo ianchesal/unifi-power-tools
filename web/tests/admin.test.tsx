@@ -2,7 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import { AdminPage } from '@/pages/AdminPage';
-import { mockApi } from './fixtures/api';
+import { aiOn, settle } from './fixtures/ai';
+import { mockApi, SHELL_ROUTES } from './fixtures/api';
 import { renderPage } from './fixtures/render';
 
 const RESULT = {
@@ -19,8 +20,8 @@ const RESULT = {
   },
 };
 
-function renderAdmin(path = '/admin') {
-  const api = mockApi({ 'POST /api/admin/backfill-rule-triage': RESULT });
+function renderAdmin(path = '/admin', routes: Record<string, unknown> = {}) {
+  const api = mockApi({ ...SHELL_ROUTES, 'POST /api/admin/backfill-rule-triage': RESULT, ...routes });
   renderPage(
     <Routes>
       <Route path="/admin" element={<AdminPage />} />
@@ -53,4 +54,21 @@ test('a failed backfill toasts the error', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Run backfill' }));
   await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Run backfill' }));
   expect(await screen.findByText('backfill exploded')).toBeInTheDocument();
+});
+
+test('no AI controls when disabled', async () => {
+  const api = renderAdmin();
+  await settle();
+  expect(api.calls.some((c) => c.url.pathname === '/api/ai/run')).toBe(true);
+  expect(screen.queryByText('AI analysis')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Analyze queue' })).toBeNull();
+});
+
+test('AI on gives Admin an AI analysis section', async () => {
+  renderAdmin('/admin', {
+    '/api/ai/run': aiOn(),
+    '/api/queue': { count: 2, oldest_created_at: null, last_answered_at: null },
+  });
+  expect(await screen.findByText('AI analysis')).toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Analyze queue' })).toBeEnabled());
 });

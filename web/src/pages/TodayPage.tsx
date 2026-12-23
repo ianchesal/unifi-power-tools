@@ -2,6 +2,7 @@ import { Link, useSearchParams } from 'react-router';
 import { fetchJson } from '@/api';
 import { Skeleton } from '@/components/ui/skeleton';
 import { relativeTime } from '@/format';
+import { AnalyzeQueueButton } from '@/findings/AnalyzeQueueButton';
 import { entityHeading } from '@/findings/entity';
 import { FindingView } from '@/findings/FindingView';
 import { findingSummary } from '@/findings/labels';
@@ -83,6 +84,7 @@ export function TodayPage() {
               {queue.count} more finding{queue.count === 1 ? ' is' : 's are'} waiting for AI, the oldest from{' '}
               {relativeTime(queue.oldest_created_at) ?? 'an unknown time'}
             </Link>
+            <AnalyzeQueueButton count={queue.count} />
             <CopyTriageButton />
           </div>
         )}

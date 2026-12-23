@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { errorMessage, postJson } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { useAiRun } from '@/lib/aiRun';
 import { hasCurrentRecommendation } from '@/lib/findingLogic';
 import type { Finding } from '@/types';
 
@@ -14,20 +15,37 @@ const NOTE: Record<NoteKind, { placeholder: string; required: boolean; done: str
   reopen: { placeholder: 'What did the AI or rule get wrong?', required: true, done: 'Reopened for another look' },
 };
 
-// The operator's moves on a finding, by status. Triaging findings have none:
-// they are waiting on the rules or AI.
-export function FindingActions({ finding, onChanged }: { finding: Finding; onChanged: () => void }) {
+// The operator's moves on a finding, by status. A triaging finding is waiting on
+// the rules or AI: its only move is to run server-side AI on its pending request.
+export function FindingActions({
+  finding,
+  pendingRequestId,
+  onChanged,
+}: {
+  finding: Finding;
+  pendingRequestId?: number;
+  onChanged: () => void;
+}) {
+  const { info, start: startRun } = useAiRun();
   const [noting, setNoting] = useState<NoteKind | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
 
-  if (finding.status === 'triaging') return null;
+  if (finding.status === 'triaging') {
+    if (!info?.ai_enabled || pendingRequestId === undefined) return null;
+    const run = info.run?.state === 'running' ? info.run : null;
+    return (
+      <Button size="lg" className="justify-self-start" disabled={run !== null} onClick={() => startRun({ request_id: pendingRequestId })}>
+        {run?.request_id === pendingRequestId ? 'Analyzing…' : 'Analyze now'}
+      </Button>
+    );
+  }
 
-  const run = async (action: () => Promise<unknown>, done: string) => {
+  const run = async (action: () => Promise<unknown>, done?: string) => {
     setBusy(true);
     try {
       await action();
-      toast.success(done);
+      if (done) toast.success(done);
       setNoting(null);
       setNote('');
     } catch (err) {
@@ -46,7 +64,16 @@ export function FindingActions({ finding, onChanged }: { finding: Finding; onCha
     if (noting === 'reopen') return run(() => postJson(`${path}/reopen`, { note: text }), NOTE.reopen.done);
     return run(() => postJson(`${path}/close`, text ? { kind: noting, note: text } : { kind: noting }), NOTE[noting].done);
   };
-  const reanalyze = () => run(() => postJson(`/api/findings/${finding.id}/reanalyze`), 'Queued for re-analysis');
+  const queue = () => postJson<{ pending_request_id?: number }>(`/api/findings/${finding.id}/reanalyze`);
+  // With server-side AI on, one click both queues and analyzes; the run reports
+  // its own outcome.
+  const reanalyze = () =>
+    info?.ai_enabled
+      ? run(async () => {
+          const { pending_request_id: id } = await queue();
+          if (id !== undefined) await startRun({ request_id: id }, 'Queued: a run is in progress, press Analyze now when it finishes');
+        })
+      : run(queue, 'Queued for re-analysis');
   const start = (kind: NoteKind) => {
     setNoting(kind);
     setNote('');

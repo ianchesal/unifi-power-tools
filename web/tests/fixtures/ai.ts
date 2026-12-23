@@ -1,0 +1,36 @@
+import { act } from '@testing-library/react';
+import type { AiRunInfo, RunStatus } from '@/types';
+
+// Lets the mocked responses land, so "not shown" means not shown.
+export const settle = () => act(() => new Promise<void>((r) => setTimeout(r, 50)));
+
+export function makeRun(over: Partial<RunStatus> = {}): RunStatus {
+  return {
+    state: 'idle',
+    kind: null,
+    request_id: null,
+    started_at: null,
+    finished_at: null,
+    total: 0,
+    done: 0,
+    closed: 0,
+    attention: 0,
+    rejected: 0,
+    failed: 0,
+    skipped: 0,
+    ineligible: 0,
+    cost_usd: 0,
+    first_error: null,
+    ...over,
+  };
+}
+
+export const running = (over: Partial<RunStatus> = {}) =>
+  makeRun({ state: 'running', kind: 'queue', started_at: '2026-12-23T10:00:00Z', total: 3, ...over });
+
+export const aiOn = (run: RunStatus = makeRun()): AiRunInfo => ({
+  ai_enabled: true,
+  model: 'anthropic/claude-haiku-5.5',
+  run,
+  total_cost_usd: 0,
+});

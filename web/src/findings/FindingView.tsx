@@ -1,8 +1,10 @@
 import { fetchJson } from '@/api';
 import { Card } from '@/components/ui/card';
 import { relativeTime } from '@/format';
+import { useAiRun } from '@/lib/aiRun';
 import { hasCurrentRecommendation } from '@/lib/findingLogic';
 import { useLatest } from '@/lib/useLatest';
+import { useRefresh } from '@/lib/refresh';
 import type { Finding, PendingAnalysis } from '@/types';
 import { AnalysisPanel } from './AnalysisPanel';
 import { ENTITY_LABEL, entityHeading } from './entity';
@@ -26,16 +28,17 @@ export function FindingView({
   entryTitles: ReadonlyMap<number, string>;
   onChanged: () => void;
 }) {
-  // Only a triaging finding can have a pending (recheck) request.
-  const recheck = useLatest(
+  const { key } = useRefresh();
+  const { info: ai } = useAiRun();
+  // Only a triaging finding can have a pending request.
+  const pending = useLatest(
     () =>
       finding.status === 'triaging'
-        ? fetchJson<PendingAnalysis[]>('/api/analysis-requests').then((rows) =>
-            rows.some((r) => r.finding_id === finding.id && r.is_recheck === 1)
-          )
-        : Promise.resolve(false),
-    [finding.id, finding.status]
+        ? fetchJson<PendingAnalysis[]>('/api/analysis-requests').then((rows) => rows.find((r) => r.finding_id === finding.id))
+        : Promise.resolve(undefined),
+    [finding.id, finding.status, key]
   ).data;
+  const analyzable = finding.status === 'triaging' && ai?.ai_enabled === true && pending !== undefined;
   const analysis = finding.latest_analysis;
   const reasoning = finding.status === 'triaging' || analysis?.source === 'rule' ? null : analysis?.recommendation;
   // Reasoning an operator's later decision overtook is kept, but labelled.
@@ -56,7 +59,7 @@ export function FindingView({
             </span>
             <SeverityBadge score={finding.severity_score} />
             <TriggerBadges triggers={finding.triggers} />
-            <StatusBadges finding={finding} recheck={recheck ?? false} />
+            <StatusBadges finding={finding} recheck={pending?.is_recheck === 1} />
             <span>Last activity {relativeTime(finding.last_activity_at) ?? 'unknown'}</span>
           </div>
         </header>
@@ -72,9 +75,9 @@ export function FindingView({
             />
           </section>
         </div>
-        {finding.status !== 'triaging' && (
+        {(finding.status !== 'triaging' || analyzable) && (
           <section className="border-t px-5 py-4" aria-label="Your decision">
-            <FindingActions key={finding.status} finding={finding} onChanged={onChanged} />
+            <FindingActions key={finding.status} finding={finding} pendingRequestId={pending?.id} onChanged={onChanged} />
           </section>
         )}
       </Card>

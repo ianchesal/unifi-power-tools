@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TodayPage } from '@/pages/TodayPage';
+import { aiOn, settle } from './fixtures/ai';
 import { SHELL_ROUTES, mockApi } from './fixtures/api';
 import { makeFinding } from './fixtures/finding';
 import { renderPage } from './fixtures/render';
@@ -93,4 +94,27 @@ test('a failed load says so rather than claiming all is well', async () => {
   renderPage(<TodayPage />);
   expect(await screen.findByText(/Couldn't load findings:/)).toBeInTheDocument();
   expect(screen.queryByText('Nothing needs you')).toBeNull();
+});
+
+const waiting = { count: 2, oldest_created_at: now(), last_answered_at: null };
+
+test('no AI controls when disabled', async () => {
+  mockApi({ ...SHELL_ROUTES, '/api/findings': [], '/api/findings-summary': summary(now()), '/api/queue': waiting });
+  renderPage(<TodayPage />);
+  expect(await screen.findByRole('button', { name: 'Copy command' })).toBeInTheDocument();
+  await settle();
+  expect(screen.queryByRole('button', { name: 'Analyze queue' })).toBeNull();
+});
+
+test('AI on offers Analyze queue on the all-clear card', async () => {
+  mockApi({ ...SHELL_ROUTES, '/api/findings': [], '/api/findings-summary': summary(now()), '/api/queue': waiting, '/api/ai/run': aiOn() });
+  renderPage(<TodayPage />);
+  expect(await screen.findByRole('button', { name: 'Analyze queue' })).toBeEnabled();
+});
+
+test('AI on offers Analyze queue beside the waiting count', async () => {
+  mockApi({ ...SHELL_ROUTES, '/api/findings': two, '/api/queue': waiting, '/api/ai/run': aiOn() });
+  renderPage(<TodayPage />);
+  expect(await screen.findByRole('button', { name: 'Analyze queue' })).toBeEnabled();
+  expect(screen.getByRole('link', { name: /2 more findings are waiting for AI/ })).toBeInTheDocument();
 });

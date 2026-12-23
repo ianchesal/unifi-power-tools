@@ -1,0 +1,55 @@
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { AnalyzeQueueButton } from '@/findings/AnalyzeQueueButton';
+import { aiOn, makeRun, running } from './fixtures/ai';
+import { mockApi } from './fixtures/api';
+import { renderPage } from './fixtures/render';
+
+const AFTER_POLL = { timeout: 3500 };
+const button = (name = 'Analyze queue') => screen.findByRole('button', { name });
+
+test('Analyze queue starts a run, shows progress, then sums it up', async () => {
+  let info = aiOn();
+  const api = mockApi({ '/api/ai/run': () => info, 'POST /api/ai/run': () => [202, running()] });
+  renderPage(<AnalyzeQueueButton count={3} />);
+  await userEvent.click(await button());
+  expect(api.calls.find((c) => c.method === 'POST')?.body).toEqual({});
+  expect(await button('Analyzing 1/3…')).toBeDisabled();
+  info = aiOn(running({ state: 'idle', done: 3, closed: 1, attention: 1, rejected: 1, cost_usd: 0.0012 }));
+  expect(await screen.findByText('Analyzed 3: 1 closed, 1 need you, 1 rejected · $0.0012', {}, AFTER_POLL)).toBeInTheDocument();
+  expect(await button()).toBeEnabled();
+  // Mount, the poll that saw it finish, then the app-wide refresh.
+  await waitFor(() => expect(api.calls.filter((c) => c.method === 'GET')).toHaveLength(3));
+});
+
+test('a run already going on load is followed, and its first error is shown', async () => {
+  let info = aiOn(running({ done: 1 }));
+  mockApi({ '/api/ai/run': () => info });
+  renderPage(<AnalyzeQueueButton count={3} />);
+  expect(await button('Analyzing 2/3…')).toBeDisabled();
+  info = aiOn(running({ state: 'idle', done: 2, closed: 1, failed: 1, first_error: 'out of credits' }));
+  expect(await screen.findByText('out of credits', {}, AFTER_POLL)).toBeInTheDocument();
+  expect(screen.getByText('Analyzed 2: 1 closed, 0 need you, 0 rejected · $0.0000')).toBeInTheDocument();
+});
+
+test('double start shows an info toast', async () => {
+  mockApi({ '/api/ai/run': aiOn(), 'POST /api/ai/run': () => [409, { error: 'a run is already in progress' }] });
+  renderPage(<AnalyzeQueueButton count={1} />);
+  await userEvent.click(await button());
+  expect(await screen.findByText('A run is already in progress')).toBeInTheDocument();
+});
+
+test('any other failure to start is an error toast', async () => {
+  mockApi({ '/api/ai/run': aiOn(), 'POST /api/ai/run': () => [500, { error: 'boom' }] });
+  renderPage(<AnalyzeQueueButton count={1} />);
+  await userEvent.click(await button());
+  expect(await screen.findByText('boom')).toBeInTheDocument();
+});
+
+test('an empty queue disables the button, and an idle service is not polled', async () => {
+  const api = mockApi({ '/api/ai/run': aiOn(makeRun()) });
+  renderPage(<AnalyzeQueueButton count={0} />);
+  expect(await button()).toBeDisabled();
+  await new Promise((r) => setTimeout(r, 2200));
+  await waitFor(() => expect(api.calls).toHaveLength(1));
+});

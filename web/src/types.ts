@@ -185,3 +185,29 @@ export interface PlaybookProposal {
   // The entry an edit or retire acts on, as it is now; null for an add.
   current: { title: string; body: string; status: PlaybookEntry['status'] } | null;
 }
+
+// GET /api/ai/run: server-side AI analysis, off without an OpenRouter key.
+export interface RunStatus {
+  state: 'idle' | 'running';
+  kind: 'queue' | 'single' | null;
+  request_id: number | null;
+  started_at: string | null;
+  finished_at: string | null;
+  total: number;
+  done: number;
+  closed: number;
+  attention: number;
+  rejected: number;
+  failed: number;
+  skipped: number;
+  ineligible: number;
+  cost_usd: number;
+  first_error: string | null;
+}
+
+export interface AiRunInfo {
+  ai_enabled: boolean;
+  model: string | null;
+  run: RunStatus | null;
+  total_cost_usd: number;
+}

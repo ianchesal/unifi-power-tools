@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { AnalyzeQueueButton } from '@/findings/AnalyzeQueueButton';
 import { relativeTime } from '@/format';
 import { type Health, healthLabel } from '@/lib/health';
 import { TRIAGE_PROMPT } from '@/lib/triage';
@@ -79,7 +80,12 @@ export function AllClear({ health, summary, queue }: { health: Health | null; su
             <Row
               state="wait"
               title={`${queue.count} finding${queue.count === 1 ? ' is' : 's are'} waiting for AI, the oldest from ${relativeTime(queue.oldest_created_at) ?? 'an unknown time'}`}
-              action={<CopyTriageButton />}
+              action={
+                <div className="flex flex-wrap gap-2">
+                  <AnalyzeQueueButton count={queue.count} />
+                  <CopyTriageButton />
+                </div>
+              }
             >
               Run <code className="font-mono break-all text-foreground">{TRIAGE_PROMPT}</code> in Claude Code.
             </Row>
