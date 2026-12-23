@@ -2,15 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { applyTrigger } from '../../src/analysis/findings.js';
 import type { Finding } from '../../src/analysis/findings.js';
 import {
+  addAttemptUsage,
   cancelPendingRequests,
+  getAnalysisRequest,
   createAnalysisRequest,
   createAnsweredRuleAnalysis,
   getAnalysisRequestsForFinding,
   getPendingAnalysisRequests,
   getPendingRequestForFinding,
+  getPendingRequestOrThrow,
   getQueueStats,
   latestAnsweredAnalyses,
   recordAiVerdict,
+  recordAttemptFailure,
+  RequestNotPendingError,
+  totalAiCost,
   updateRequestContext,
 } from '../../src/db/analysisRequestsStore.js';
 import type { AiVerdictFields } from '../../src/db/analysisRequestsStore.js';
@@ -207,6 +213,119 @@ describe('analysisRequestsStore', () => {
       verdict: 'close',
       risk_level: 'low',
       answered_at: 't1',
+    });
+    db.close();
+  });
+
+  it('getPendingRequestOrThrow throws RequestNotPendingError for answered and cancelled', () => {
+    const db = openLensDb(':memory:');
+    const answered = createAnalysisRequest(db, mk(db, '192.0.2.4'), 't1');
+    recordAiVerdict(db, answered.id, fields, 't2');
+    const b = mk(db, '192.0.2.5');
+    const cancelled = createAnalysisRequest(db, b, 't1');
+    cancelPendingRequests(db, b);
+
+    const thrownBy = (id: number): unknown => {
+      try {
+        getPendingRequestOrThrow(db, id);
+      } catch (e) {
+        return e;
+      }
+      throw new Error('did not throw');
+    };
+    for (const [id, status] of [
+      [answered.id, 'answered'],
+      [cancelled.id, 'cancelled'],
+    ] as const) {
+      const err = thrownBy(id);
+      expect(err).toBeInstanceOf(RequestNotPendingError);
+      expect((err as RequestNotPendingError).status).toBe(status);
+    }
+    const missing = thrownBy(999);
+    expect(missing).toBeInstanceOf(Error);
+    expect(missing).not.toBeInstanceOf(RequestNotPendingError);
+    db.close();
+  });
+
+  it('recordAttemptFailure keeps a rejection sticky', () => {
+    const db = openLensDb(':memory:');
+    const r = createAnalysisRequest(db, mk(db, '192.0.2.4'), 't0');
+    recordAttemptFailure(db, r.id, { at: 'T1', by: 'a', error: 'guardrail', kind: 'rejected' });
+    recordAttemptFailure(db, r.id, { at: 'T2', by: 'b', error: 'timeout', kind: 'transient' });
+    expect(getAnalysisRequest(db, r.id)).toMatchObject({
+      last_attempt_at: 'T2',
+      last_attempt_by: 'b',
+      last_error: 'guardrail',
+      last_error_kind: 'rejected',
+      rejected_at: 'T1',
+    });
+    recordAttemptFailure(db, r.id, { at: 'T3', by: 'c', error: 'again', kind: 'rejected' });
+    expect(getAnalysisRequest(db, r.id)).toMatchObject({ last_error: 'again', rejected_at: 'T3' });
+    db.close();
+  });
+
+  it('recordAttemptFailure overwrites non-rejections', () => {
+    const db = openLensDb(':memory:');
+    const r = createAnalysisRequest(db, mk(db, '192.0.2.4'), 't0');
+    recordAttemptFailure(db, r.id, { at: 'T1', by: 'a', error: 'timeout', kind: 'transient' });
+    recordAttemptFailure(db, r.id, { at: 'T2', by: 'a', error: 'bad json', kind: 'invalid_output' });
+    expect(getAnalysisRequest(db, r.id)).toMatchObject({
+      last_error: 'bad json',
+      last_error_kind: 'invalid_output',
+      rejected_at: null,
+    });
+    db.close();
+  });
+
+  it('recordAttemptFailure ignores non-pending rows', () => {
+    const db = openLensDb(':memory:');
+    const r = createAnalysisRequest(db, mk(db, '192.0.2.4'), 't0');
+    recordAiVerdict(db, r.id, fields, 't1');
+    recordAttemptFailure(db, r.id, { at: 'T2', by: 'a', error: 'late', kind: 'rejected' });
+    expect(getAnalysisRequest(db, r.id)).toMatchObject({
+      last_attempt_at: null,
+      last_error: null,
+      rejected_at: null,
+    });
+    db.close();
+  });
+
+  it('addAttemptUsage accumulates across attempts and on answered rows', () => {
+    const db = openLensDb(':memory:');
+    const r = createAnalysisRequest(db, mk(db, '192.0.2.4'), 't0');
+    const usage = { tokens_in: 10, tokens_cached: 2, tokens_out: 5, cost_usd: 0.001 };
+    addAttemptUsage(db, r.id, usage);
+    recordAiVerdict(db, r.id, fields, 't1');
+    addAttemptUsage(db, r.id, usage);
+    const row = getAnalysisRequest(db, r.id);
+    expect(row).toMatchObject({ tokens_in: 20, tokens_cached: 4, tokens_out: 10 });
+    expect(row?.cost_usd).toBeCloseTo(0.002);
+    db.close();
+  });
+
+  it('totalAiCost sums cost_usd', () => {
+    const db = openLensDb(':memory:');
+    expect(totalAiCost(db)).toBe(0);
+    const zero = { tokens_in: 0, tokens_cached: 0, tokens_out: 0 };
+    addAttemptUsage(db, createAnalysisRequest(db, mk(db, '192.0.2.4'), 't0').id, { ...zero, cost_usd: 0.25 });
+    addAttemptUsage(db, createAnalysisRequest(db, mk(db, '192.0.2.5'), 't0').id, { ...zero, cost_usd: 0.5 });
+    createAnalysisRequest(db, mk(db, '192.0.2.6'), 't0');
+    expect(totalAiCost(db)).toBeCloseTo(0.75);
+    db.close();
+  });
+
+  it('latestAnsweredAnalyses returns analyzed_by and cost_usd', () => {
+    const db = openLensDb(':memory:');
+    const id = mk(db, '192.0.2.4');
+    const r = createAnalysisRequest(db, id, 't1');
+    addAttemptUsage(db, r.id, { tokens_in: 1, tokens_cached: 0, tokens_out: 1, cost_usd: 0.01 });
+    recordAiVerdict(db, r.id, { ...fields, analyzed_by: 'openrouter:vendor/model' }, 't2');
+    expect(latestAnsweredAnalyses(db, [id]).get(id)).toMatchObject({
+      analyzed_by: 'openrouter:vendor/model',
+      cost_usd: 0.01,
+      tokens_in: 1,
+      last_error: null,
+      rejected_at: null,
     });
     db.close();
   });

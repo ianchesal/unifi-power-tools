@@ -16,7 +16,19 @@ export interface AnalysisRequestRow {
   why_now: string | null;
   cited_entries: string | null; // JSON number[]
   is_recheck: number; // 0 | 1
+  analyzed_by: string | null;
+  tokens_in: number | null;
+  tokens_cached: number | null;
+  tokens_out: number | null;
+  cost_usd: number | null;
+  last_attempt_at: string | null;
+  last_attempt_by: string | null;
+  last_error: string | null;
+  last_error_kind: AttemptErrorKind | null;
+  rejected_at: string | null;
 }
+
+export type AttemptErrorKind = 'rejected' | 'invalid_output' | 'transient' | 'account';
 
 export function getPendingRequestForFinding(
   db: LensDb,
@@ -104,6 +116,17 @@ export interface AiVerdictFields {
   recommended_action?: string | null;
   why_now?: string | null;
   cited_entries?: number[];
+  analyzed_by?: string;
+}
+
+export class RequestNotPendingError extends Error {
+  constructor(
+    message: string,
+    readonly status: 'answered' | 'cancelled'
+  ) {
+    super(message);
+    this.name = 'RequestNotPendingError';
+  }
 }
 
 // Throws the caller-facing message for a request that can't take a verdict.
@@ -111,10 +134,13 @@ export function getPendingRequestOrThrow(db: LensDb, id: number): AnalysisReques
   const existing = getAnalysisRequest(db, id);
   if (!existing) throw new Error(`Analysis request ${id} not found`);
   if (existing.status === 'answered') {
-    throw new Error(`Analysis request ${id} was already answered`);
+    throw new RequestNotPendingError(`Analysis request ${id} was already answered`, 'answered');
   }
   if (existing.status === 'cancelled') {
-    throw new Error(`Analysis request ${id} was cancelled (its finding left triaging); skip it`);
+    throw new RequestNotPendingError(
+      `Analysis request ${id} was cancelled (its finding left triaging); skip it`,
+      'cancelled'
+    );
   }
   return existing;
 }
@@ -129,7 +155,8 @@ export function recordAiVerdict(
   db.conn
     .prepare(
       `UPDATE analysis_requests SET status = 'answered', verdict = ?, risk_level = ?, summary = ?,
-         recommendation = ?, recommended_action = ?, why_now = ?, cited_entries = ?, answered_at = ?
+         recommendation = ?, recommended_action = ?, why_now = ?, cited_entries = ?, analyzed_by = ?,
+         answered_at = ?
        WHERE id = ?`
     )
     .run(
@@ -140,10 +167,58 @@ export function recordAiVerdict(
       v.recommended_action ?? null,
       v.why_now ?? null,
       v.cited_entries ? JSON.stringify(v.cited_entries) : null,
+      v.analyzed_by ?? null,
       nowIso,
       id
     );
   return getAnalysisRequest(db, id) as AnalysisRequestRow;
+}
+
+// Notes a failed attempt on a pending request. A rejection is sticky: a later
+// failure of another kind moves last_attempt_* but keeps the rejection.
+export function recordAttemptFailure(
+  db: LensDb,
+  id: number,
+  f: { at: string; by: string; error: string; kind: AttemptErrorKind }
+): void {
+  // SET expressions all see the row as it was before this update.
+  db.conn
+    .prepare(
+      `UPDATE analysis_requests SET
+         last_attempt_at = $at,
+         last_attempt_by = $by,
+         last_error = CASE WHEN last_error_kind IS 'rejected' AND $kind <> 'rejected'
+           THEN last_error ELSE $error END,
+         last_error_kind = CASE WHEN last_error_kind IS 'rejected' THEN 'rejected' ELSE $kind END,
+         rejected_at = CASE WHEN $kind = 'rejected' THEN $at ELSE rejected_at END
+       WHERE id = $id AND status = 'pending'`
+    )
+    .run({ $id: id, $at: f.at, $by: f.by, $error: f.error, $kind: f.kind });
+}
+
+// Usage is billed whatever became of the request, so this ignores its status.
+export function addAttemptUsage(
+  db: LensDb,
+  id: number,
+  u: { tokens_in: number; tokens_cached: number; tokens_out: number; cost_usd: number }
+): void {
+  db.conn
+    .prepare(
+      `UPDATE analysis_requests SET
+         tokens_in = COALESCE(tokens_in, 0) + ?,
+         tokens_cached = COALESCE(tokens_cached, 0) + ?,
+         tokens_out = COALESCE(tokens_out, 0) + ?,
+         cost_usd = COALESCE(cost_usd, 0) + ?
+       WHERE id = ?`
+    )
+    .run(u.tokens_in, u.tokens_cached, u.tokens_out, u.cost_usd, id);
+}
+
+export function totalAiCost(db: LensDb): number {
+  const row = db.conn
+    .prepare('SELECT COALESCE(SUM(cost_usd), 0) AS total FROM analysis_requests')
+    .get() as { total: number };
+  return row.total;
 }
 
 export function createAnsweredRuleAnalysis(
@@ -167,7 +242,9 @@ export type AnalysisSummaryRow = Omit<AnalysisRequestRow, 'context'>;
 
 // Every column except the bulky `context` bundle (for the MCP handoff only).
 const SUMMARY_COLUMNS = `id, finding_id, status, recommendation, risk_level, source, created_at,
-  answered_at, verdict, summary, recommended_action, why_now, cited_entries, is_recheck`;
+  answered_at, verdict, summary, recommended_action, why_now, cited_entries, is_recheck,
+  analyzed_by, tokens_in, tokens_cached, tokens_out, cost_usd, last_attempt_at, last_attempt_by,
+  last_error, last_error_kind, rejected_at`;
 
 // The latest answered analysis per finding (by answered_at, then id), picked
 // in SQL so a finding with many answered rechecks costs one row.

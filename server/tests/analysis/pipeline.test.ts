@@ -337,6 +337,14 @@ describe('applyAiVerdict', () => {
     db.close();
   });
 
+  it('applyAiVerdict records analyzed_by', () => {
+    const db = openLensDb(':memory:');
+    const req = queueForAnalysis(db, triagingFinding(db), 't1');
+    const { request } = applyAiVerdict(db, req.id, { ...close, analyzed_by: 'claude_code' }, okCtx, 't2');
+    expect(request.analyzed_by).toBe('claude_code');
+    db.close();
+  });
+
   it('applyAiVerdict attention → attention with ai_attention history', () => {
     const db = openLensDb(':memory:');
     const f = triagingFinding(db);

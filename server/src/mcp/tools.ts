@@ -96,7 +96,7 @@ export function registerAnalysisTools(server: McpServer, deps: AnalysisDeps): vo
         const { request: answered, finding: decided } = applyAiVerdict(
           lensDb,
           id,
-          input,
+          { ...input, analyzed_by: 'claude_code' },
           {
             unblockedIpsAlertsSinceDecision: unblocked,
             activeEntryIds: activeEntryIds(lensDb),

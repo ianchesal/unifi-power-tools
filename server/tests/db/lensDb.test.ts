@@ -54,6 +54,30 @@ describe('openLensDb', () => {
     db2.close();
   });
 
+  it('migration 7 adds attempt columns', () => {
+    const db = openLensDb(':memory:');
+    db.conn
+      .prepare(
+        `INSERT INTO findings (entity_type, entity_key, first_seen, last_seen, triggers, severity_score, status)
+         VALUES ('source_ip', '192.0.2.4', 'a', 'a', '[]', 0, 'triaging')`
+      )
+      .run();
+    db.conn
+      .prepare(
+        `INSERT INTO analysis_requests (finding_id, status, context, created_at) VALUES (1, 'pending', '{}', 'a')`
+      )
+      .run();
+    const row = db.conn
+      .prepare(
+        `SELECT analyzed_by, tokens_in, tokens_cached, tokens_out, cost_usd, last_attempt_at,
+           last_attempt_by, last_error, last_error_kind, rejected_at
+         FROM analysis_requests`
+      )
+      .get() as Record<string, unknown>;
+    expect(Object.values(row)).toEqual(Array(10).fill(null));
+    db.close();
+  });
+
   it('gives analysis_requests a source column defaulting to ai', () => {
     const db = openLensDb(':memory:');
     db.conn
