@@ -242,6 +242,17 @@ describe('createOpenRouterClient', () => {
     expect(err.status).toBe(200);
   });
 
+  it('an invalid_output on a billed 200 carries its usage', async () => {
+    const err = await failure(complete(stub([() => res(200, choice({ finish_reason: 'length' }))])));
+    expect(err.kind).toBe('invalid_output');
+    expect(err.usage).toEqual({ tokens_in: 900, tokens_cached: 600, tokens_out: 120, cost_usd: 0.0012 });
+  });
+
+  it('an invalid_output with no usage in the body carries none', async () => {
+    const err = await failure(complete(stub([() => res(200, { choices: [] })])));
+    expect(err.usage).toBeUndefined();
+  });
+
   it('treats a malformed model list as transient', async () => {
     const s = stub([() => res(200, OK)], () => res(200, `<html>${KEY}</html>`));
     expect((await failure(complete(s))).kind).toBe('transient');

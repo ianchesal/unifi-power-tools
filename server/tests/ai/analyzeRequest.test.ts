@@ -145,6 +145,79 @@ describe('analyzeRequest', () => {
     expect(client.calls).toHaveLength(2);
   });
 
+  it('a billed invalid_output from the client is added to the request', async () => {
+    const { lensDb, eventsDb, request } = setup();
+    const client = fakeClient([
+      () => {
+        throw new OpenRouterError('invalid_output', 'OpenRouter stopped with finish_reason length', 200, {
+          tokens_in: 700,
+          tokens_cached: 100,
+          tokens_out: 1500,
+          cost_usd: 0.003,
+        });
+      },
+      () => completion(verdictJson()),
+    ]);
+
+    const outcome = await analyzeRequest(aiDeps(lensDb, eventsDb, client), request.id, now);
+
+    expect(outcome).toBe('closed');
+    const row = getAnalysisRequest(lensDb, request.id);
+    expect(row?.cost_usd).toBeCloseTo(0.005);
+    expect(row?.tokens_in).toBe(1700);
+    expect(row?.tokens_cached).toBe(500);
+    expect(row?.tokens_out).toBe(1650);
+  });
+
+  it('answered during a call that then fails is skipped, with its usage kept', async () => {
+    const { lensDb, eventsDb, request } = setup();
+    const client = fakeClient([
+      () => {
+        applyAiVerdict(
+          lensDb,
+          request.id,
+          { verdict: 'close', risk_level: 'low', summary: 'by Claude Code', reasoning: 'r' },
+          guardrailContextFor({ lensDb, eventsDb }, request.id),
+          NOW
+        );
+        throw new OpenRouterError('transient', 'OpenRouter returned HTTP 502: bad gateway', 502, {
+          tokens_in: 10,
+          tokens_cached: 0,
+          tokens_out: 0,
+          cost_usd: 0.0001,
+        });
+      },
+    ]);
+
+    const outcome = await analyzeRequest(aiDeps(lensDb, eventsDb, client), request.id, now);
+
+    expect(outcome).toBe('skipped');
+    const row = getAnalysisRequest(lensDb, request.id);
+    expect(row?.last_error).toBeNull();
+    expect(row?.cost_usd).toBeCloseTo(0.0001);
+  });
+
+  it('answered during a call whose output is unusable is skipped', async () => {
+    const { lensDb, eventsDb, request } = setup();
+    const client = fakeClient([
+      () => {
+        applyAiVerdict(
+          lensDb,
+          request.id,
+          { verdict: 'close', risk_level: 'low', summary: 'by Claude Code', reasoning: 'r' },
+          guardrailContextFor({ lensDb, eventsDb }, request.id),
+          NOW
+        );
+        return completion('nope');
+      },
+    ]);
+
+    const outcome = await analyzeRequest(aiDeps(lensDb, eventsDb, client), request.id, now);
+
+    expect(outcome).toBe('skipped');
+    expect(client.calls).toHaveLength(1);
+  });
+
   it('a retry that succeeds closes the finding', async () => {
     const { lensDb, eventsDb, request } = setup();
     const client = fakeClient([() => completion('nope'), () => completion(verdictJson())]);

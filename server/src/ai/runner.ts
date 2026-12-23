@@ -8,6 +8,7 @@ import type { EventsDb } from '../db/eventsDb.js';
 import type { LensDb } from '../db/lensDb.js';
 import { createLogger } from '../logger.js';
 import { type AiDeps, type AnalysisResult, analyzeRequestDetailed } from './analyzeRequest.js';
+import { OpenRouterError } from './openrouterClient.js';
 
 // One OpenRouter run at a time, over the queue or one request, sequentially.
 // Status lives in memory: verdicts are in the database, so losing it on a
@@ -97,9 +98,14 @@ export function createAiRunner(deps: AiDeps): {
     const client = {
       model: deps.client.model,
       complete: async (system: string, user: string) => {
-        const completion = await deps.client.complete(system, user);
-        status.cost_usd += completion.usage.cost_usd;
-        return completion;
+        try {
+          const completion = await deps.client.complete(system, user);
+          status.cost_usd += completion.usage.cost_usd;
+          return completion;
+        } catch (err) {
+          if (err instanceof OpenRouterError && err.usage) status.cost_usd += err.usage.cost_usd;
+          throw err;
+        }
       },
     };
     const runDeps: AiDeps = { ...deps, client, logger };

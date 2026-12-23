@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { OpenRouterError } from '../../src/ai/openrouterClient.js';
 import { createAiRunner, eligibleRequests, undecidedRequests } from '../../src/ai/runner.js';
+import { guardrailContextFor } from '../../src/analysis/guardrailContext.js';
+import { applyAiVerdict } from '../../src/analysis/pipeline.js';
 import { getAnalysisRequest, recordAttemptFailure } from '../../src/db/analysisRequestsStore.js';
 import type { EventsDb } from '../../src/db/eventsDb.js';
 import { type LensDb, openLensDb } from '../../src/db/lensDb.js';
@@ -153,6 +155,50 @@ describe('createAiRunner', () => {
       closed: 2,
       first_error: 'OpenRouter returned HTTP 503: busy',
     });
+  });
+
+  it('run cost includes a billed call that failed', async () => {
+    const { lensDb, eventsDb } = setup(1);
+    const client = fakeClient([
+      () => {
+        throw new OpenRouterError('invalid_output', 'OpenRouter refused: no', 200, {
+          tokens_in: 900,
+          tokens_cached: 0,
+          tokens_out: 20,
+          cost_usd: 0.003,
+        });
+      },
+      closes,
+    ]);
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, client));
+
+    runner.start({});
+    await runner.idle();
+
+    expect(runner.status()).toMatchObject({ closed: 1 });
+    expect(runner.status().cost_usd).toBeCloseTo(0.005);
+  });
+
+  it('a request answered during a failing call counts as skipped', async () => {
+    const { lensDb, eventsDb, requests } = setup(1);
+    const client = fakeClient([
+      () => {
+        applyAiVerdict(
+          lensDb,
+          requests[0].id,
+          { verdict: 'close', risk_level: 'low', summary: 'by Claude Code', reasoning: 'r' },
+          guardrailContextFor({ lensDb, eventsDb }, requests[0].id),
+          '2026-06-21T12:00:00.000Z'
+        );
+        throw new OpenRouterError('transient', 'OpenRouter timed out after 60000 ms');
+      },
+    ]);
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, client));
+
+    runner.start({});
+    await runner.idle();
+
+    expect(runner.status()).toMatchObject({ skipped: 1, failed: 0, first_error: null });
   });
 
   it("second start while running returns 'busy'", async () => {

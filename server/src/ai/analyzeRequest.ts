@@ -74,6 +74,16 @@ export async function analyzeRequestDetailed(
     recordAttemptFailure(lensDb, requestId, { at: nowIso(), by, error, kind });
     return error;
   };
+  // A request answered or cancelled while its call ran is skipped, not failed:
+  // the failure is of no consequence and nothing is recorded on it.
+  const failed = (kind: AttemptErrorKind, message: string): AnalysisResult => {
+    if (!isPending(deps, requestId)) return { outcome: 'skipped', error: null };
+    const error = fail(kind, message);
+    // Rejection text is the guardrail's, already shown on the finding.
+    return kind === 'rejected'
+      ? { outcome: 'rejected', error: null }
+      : { outcome: 'failed', error };
+  };
 
   try {
     const request = getAnalysisRequest(lensDb, requestId);
@@ -99,6 +109,10 @@ export async function analyzeRequestDetailed(
       try {
         completion = await client.complete(system, user);
       } catch (err) {
+        // A call can be billed and still fail (a refusal, a cut-off answer).
+        if (err instanceof OpenRouterError && err.usage) {
+          addAttemptUsage(lensDb, requestId, err.usage);
+        }
         if (err instanceof OpenRouterError && err.kind === 'invalid_output' && call < MAX_CALLS) {
           continue;
         }
@@ -110,13 +124,7 @@ export async function analyzeRequestDetailed(
     }
     if (!completion || !parsed) throw new Error('no completion after the last call');
 
-    if (!parsed.ok) {
-      const error = fail(parsed.kind, parsed.message);
-      // Rejection text is the guardrail's, already shown on the finding.
-      return parsed.kind === 'rejected'
-        ? { outcome: 'rejected', error: null }
-        : { outcome: 'failed', error };
-    }
+    if (!parsed.ok) return failed(parsed.kind, parsed.message);
 
     applyAiVerdict(
       lensDb,
@@ -130,20 +138,16 @@ export async function analyzeRequestDetailed(
     if (err instanceof RequestNotPendingError || err instanceof TransitionError) {
       return { outcome: 'skipped', error: null };
     }
-    if (err instanceof VerdictRejectedError) {
-      fail('rejected', err.message);
-      return { outcome: 'rejected', error: null };
-    }
+    if (err instanceof VerdictRejectedError) return failed('rejected', err.message);
     if (err instanceof OpenRouterError) {
       if (err.kind === 'account') {
         const error = fail('account', err.message);
         return { outcome: { stop: error }, error };
       }
-      const kind = err.kind === 'invalid_output' ? 'invalid_output' : 'transient';
-      return { outcome: 'failed', error: fail(kind, err.message) };
+      return failed(err.kind === 'invalid_output' ? 'invalid_output' : 'transient', err.message);
     }
     const message = `unexpected error: ${sanitise(err instanceof Error ? err.message : String(err))}`;
     logger.error(`AI analysis of request ${requestId} failed: ${message}`);
-    return { outcome: 'failed', error: fail('transient', message) };
+    return failed('transient', message);
   }
 }

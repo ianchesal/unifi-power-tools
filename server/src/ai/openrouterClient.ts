@@ -15,7 +15,9 @@ export class OpenRouterError extends Error {
   constructor(
     readonly kind: ErrorKind,
     message: string,
-    readonly status: number | null = null
+    readonly status: number | null = null,
+    // Set when OpenRouter billed the call anyway (a 2xx body that carried usage).
+    readonly usage?: Completion['usage']
   ) {
     super(message);
     this.name = 'OpenRouterError';
@@ -58,6 +60,16 @@ function parseJson(text: string): Json {
 }
 
 const count = (value: unknown): number => (typeof value === 'number' ? value : 0);
+
+function readUsage(usage: Json): Completion['usage'] | undefined {
+  if (!usage || typeof usage !== 'object') return undefined;
+  return {
+    tokens_in: count(usage.prompt_tokens),
+    tokens_cached: count(usage.prompt_tokens_details?.cached_tokens),
+    tokens_out: count(usage.completion_tokens),
+    cost_usd: count(usage.cost),
+  };
+}
 
 export function createOpenRouterClient(
   cfg: AiConfig,
@@ -149,9 +161,10 @@ export function createOpenRouterClient(
   }
 
   function readCompletion(status: number, text: string): Completion {
-    const invalid = (what: string, detail = text) =>
-      new OpenRouterError('invalid_output', `OpenRouter ${what}: ${quote(detail)}`, status);
     const body = parseJson(text);
+    const usage = readUsage(body?.usage);
+    const invalid = (what: string, detail = text) =>
+      new OpenRouterError('invalid_output', `OpenRouter ${what}: ${quote(detail)}`, status, usage);
     if (body?.error) throw invalid('answered with an error');
     const choice = body?.choices?.[0];
     if (!choice) throw invalid('returned no choices');
@@ -161,16 +174,10 @@ export function createOpenRouterClient(
     if (choice.message?.refusal) throw invalid('refused', String(choice.message.refusal));
     const content = choice.message?.content;
     if (typeof content !== 'string' || !content) throw invalid('returned no content');
-    const usage = body.usage;
     return {
       content,
       model: typeof body.model === 'string' ? body.model : cfg.model,
-      usage: {
-        tokens_in: count(usage?.prompt_tokens),
-        tokens_cached: count(usage?.prompt_tokens_details?.cached_tokens),
-        tokens_out: count(usage?.completion_tokens),
-        cost_usd: count(usage?.cost),
-      },
+      usage: usage ?? { tokens_in: 0, tokens_cached: 0, tokens_out: 0, cost_usd: 0 },
     };
   }
 
