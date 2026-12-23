@@ -132,8 +132,10 @@ export async function start(
       : 'UniFi: not configured (no UniFi tools, no enrichment)'
   );
 
+  logger.info(config.ai ? `AI: OpenRouter ${config.ai.model}` : 'AI: not configured');
+
   const app = createApp(
-    { eventsDb: events.reader, lensDb, runnerDeps, listener, unifiClient },
+    { eventsDb: events.reader, lensDb, runnerDeps, listener, unifiClient, logger },
     config
   );
   const httpServer = await new Promise<Server>((resolve) => {

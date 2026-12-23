@@ -49,7 +49,7 @@ function appFor(db: Db, eventsDb: EventsDb | null = null) {
   const app = express();
   app.use(express.json());
   app.use('/api', createFindingsRouter(db, eventsDb));
-  app.use('/api', createAnalysisRequestsRouter(db));
+  app.use('/api', createAnalysisRequestsRouter(db, eventsDb ?? seededEventsDb([])));
   return app;
 }
 
@@ -202,7 +202,9 @@ describe('findings API', () => {
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('triaging');
     const pending = await request(app).get(`/api/analysis-requests?findingId=${f.id}`);
-    expect(pending.body.filter((r: { status: string }) => r.status === 'pending')).toHaveLength(1);
+    const queued = pending.body.filter((r: { status: string }) => r.status === 'pending');
+    expect(queued).toHaveLength(1);
+    expect(res.body.pending_request_id).toBe(queued[0].id);
   });
 
   it('POST to an unknown id → 404', async () => {
@@ -261,6 +263,7 @@ describe('findings API', () => {
       count: 1,
       oldest_created_at: '2026-11-25T02:00:00.000Z',
       last_answered_at: '2026-11-25T01:00:00.000Z',
+      undecided: [],
     });
   });
 
