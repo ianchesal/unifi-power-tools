@@ -28,6 +28,14 @@ export interface Config {
   homelabServicesPath: string;
   // null when UniFi isn't configured (neither UNIFI_HOST nor UNIFI_API_KEY set).
   unifi: UnifiConfig | null;
+  // null when OPENROUTER_API_KEY is unset: no in-app AI analysis.
+  ai: AiConfig | null;
+}
+
+export interface AiConfig {
+  apiKey: string;
+  model: string;
+  timeoutMs: number;
 }
 
 export interface UnifiConfig {
@@ -57,6 +65,23 @@ function loadUnifiConfig(): UnifiConfig | null {
     verifyTls: process.env.UNIFI_VERIFY_TLS === 'true',
     timeoutMs: parseIntEnv('UNIFI_REQUEST_TIMEOUT_MS', 10000),
     allowWrites: process.env.UNIFI_ALLOW_WRITES === 'true',
+  };
+}
+
+function loadAiConfig(): AiConfig | null {
+  const apiKey = process.env.OPENROUTER_API_KEY?.trim() ?? '';
+  if (!apiKey) {
+    for (const name of ['OPENROUTER_MODEL', 'OPENROUTER_TIMEOUT_MS']) {
+      if (process.env[name]?.trim()) {
+        throw new Error(`${name} is set but OPENROUTER_API_KEY is not`);
+      }
+    }
+    return null;
+  }
+  return {
+    apiKey,
+    model: process.env.OPENROUTER_MODEL?.trim() || 'anthropic/claude-haiku-5.5',
+    timeoutMs: parseIntEnv('OPENROUTER_TIMEOUT_MS', 60000),
   };
 }
 
@@ -140,5 +165,6 @@ export function loadConfig(): Config {
       : DEFAULT_SAFE_SIGNATURE_PREFIXES,
     homelabServicesPath: process.env.HOMELAB_SERVICES_PATH ?? './data/homelab-services.json',
     unifi: loadUnifiConfig(),
+    ai: loadAiConfig(),
   };
 }

@@ -95,6 +95,7 @@ export const baseConfig = {
   syslogBindAddress: '127.0.0.1',
   maxMessageBytes: 16384,
   unifi: null,
+  ai: null,
 } as Config;
 
 // Everything createApp needs, in memory: a bound listener stub and no UniFi.
