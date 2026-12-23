@@ -262,7 +262,11 @@ Optional: `config.ai` is null without `OPENROUTER_API_KEY`. Design:
   error stops the run; other failures move on to the next request. Requests
   whose last attempt was an account error sort after all others, so one
   content-specific 4xx can't pin the top of the queue. `GET /api/ai/run` (polled
-  every 2 s) has its own rate limit, outside the general `/api` one.
+  every 2 s) has its own rate limit, outside the general `/api` one. Each
+  request gets one info log line (outcome, answering model, cost, sanitised
+  error) and each run a summary. Unusable output is retried once, except an
+  answer cut off at `max_tokens` (2500; `OpenRouterError.retryable` false).
+  With `ai_enabled` the dashboard hides the Claude Code triage command.
 - **Shared playbook text.** The verdict prompt (`VERDICT_PLAYBOOK`) and the MCP
   playbook are joins of constants in `mcp/playbook/core.ts`. A section both
   prompts use must be in `SHARED_SECTIONS` (a test checks each appears verbatim

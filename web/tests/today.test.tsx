@@ -102,8 +102,25 @@ test('no AI controls when disabled', async () => {
   mockApi({ ...SHELL_ROUTES, '/api/findings': [], '/api/findings-summary': summary(now()), '/api/queue': waiting });
   renderPage(<TodayPage />);
   expect(await screen.findByRole('button', { name: 'Copy command' })).toBeInTheDocument();
+  expect(screen.getByText('/mcp__unifi-power-tools__triage')).toBeInTheDocument();
   await settle();
   expect(screen.queryByRole('button', { name: 'Analyze queue' })).toBeNull();
+});
+
+test('AI on drops the Claude Code command from the all-clear card', async () => {
+  mockApi({ ...SHELL_ROUTES, '/api/findings': [], '/api/findings-summary': summary(now()), '/api/queue': waiting, '/api/ai/run': aiOn() });
+  renderPage(<TodayPage />);
+  await screen.findByRole('button', { name: 'Analyze queue' });
+  expect(screen.queryByRole('button', { name: 'Copy command' })).toBeNull();
+  expect(screen.queryByText('/mcp__unifi-power-tools__triage')).toBeNull();
+  expect(screen.queryByText(/in Claude Code\./)).toBeNull();
+});
+
+test('AI on drops Copy command beside the waiting count', async () => {
+  mockApi({ ...SHELL_ROUTES, '/api/findings': two, '/api/queue': waiting, '/api/ai/run': aiOn() });
+  renderPage(<TodayPage />);
+  await screen.findByRole('button', { name: 'Analyze queue' });
+  expect(screen.queryByRole('button', { name: 'Copy command' })).toBeNull();
 });
 
 test('AI on offers Analyze queue on the all-clear card', async () => {

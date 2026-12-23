@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/card';
 import { AnalyzeQueueButton } from '@/findings/AnalyzeQueueButton';
 import { undecidedTitle } from '@/findings/labels';
 import { relativeTime } from '@/format';
+import { useAiRun } from '@/lib/aiRun';
 import { type Health, healthLabel } from '@/lib/health';
 import { TRIAGE_PROMPT } from '@/lib/triage';
 import type { FindingsSummary, QueueStats } from '@/types';
@@ -37,6 +38,8 @@ export function AllClear({ health, summary, queue }: { health: Health | null; su
   const checked = health !== null && summary !== null && queue !== null;
   const closed = summary?.closed_last_7d;
   const total = closed ? closed.rule + closed.ai + closed.human + closed.system : 0;
+  // With server-side AI on, the queue button replaces the Claude Code handoff.
+  const aiOn = useAiRun().info?.ai_enabled === true;
 
   let ingest: ReactNode = null;
   if (health && !listening) {
@@ -89,7 +92,11 @@ export function AllClear({ health, summary, queue }: { health: Health | null; su
                 </div>
               }
             >
-              Run <code className="font-mono break-all text-foreground">{TRIAGE_PROMPT}</code> in Claude Code.
+              {!aiOn && (
+                <>
+                  Run <code className="font-mono break-all text-foreground">{TRIAGE_PROMPT}</code> in Claude Code.
+                </>
+              )}
             </Row>
           ) : (
             <Row state="ok" title="Nothing is waiting for AI">
