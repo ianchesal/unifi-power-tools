@@ -2,7 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import { AdminPage } from '@/pages/AdminPage';
-import { aiOn, settle } from './fixtures/ai';
+import { aiOn, makeQueue, makeRun, settle } from './fixtures/ai';
 import { mockApi, SHELL_ROUTES } from './fixtures/api';
 import { renderPage } from './fixtures/render';
 
@@ -67,8 +67,32 @@ test('no AI controls when disabled', async () => {
 test('AI on gives Admin an AI analysis section', async () => {
   renderAdmin('/admin', {
     '/api/ai/run': aiOn(),
-    '/api/queue': { count: 2, oldest_created_at: null, last_answered_at: null },
+    '/api/queue': makeQueue({ count: 2 }),
   });
   expect(await screen.findByText('AI analysis')).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Analyze queue' })).toBeEnabled());
+});
+
+test('admin shows total AI spend', async () => {
+  renderAdmin('/admin', { '/api/ai/run': { ...aiOn(), total_cost_usd: 0.1234 } });
+  expect(await screen.findByText('Total AI spend: $0.1234')).toBeInTheDocument();
+  expect(screen.getByText('No run since the service started.')).toBeInTheDocument();
+});
+
+test('admin shows how the last run went', async () => {
+  const run = makeRun({
+    kind: 'queue',
+    started_at: '2026-12-23T10:00:00Z',
+    finished_at: new Date().toISOString(),
+    total: 4,
+    done: 4,
+    closed: 2,
+    attention: 1,
+    failed: 1,
+    cost_usd: 0.002,
+    first_error: 'out of credits',
+  });
+  renderAdmin('/admin', { '/api/ai/run': aiOn(run) });
+  expect(await screen.findByText('Last run 0m ago: 4 analyzed, 2 closed, 1 need you, 0 rejected, 1 failed · $0.0020')).toBeInTheDocument();
+  expect(screen.getByText('out of credits')).toBeInTheDocument();
 });

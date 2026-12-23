@@ -26,6 +26,19 @@ export interface AnalysisRequest {
   why_now: string | null;
   cited_entries: string | null; // JSON number[]
   is_recheck: number; // 0 | 1
+  // 'claude_code' or 'openrouter:<slug>'; null on verdicts from before this was recorded.
+  analyzed_by: string | null;
+  // OpenRouter usage, summed over every attempt on this request.
+  tokens_in: number | null;
+  tokens_cached: number | null;
+  tokens_out: number | null;
+  cost_usd: number | null;
+  // The last failed server-side attempt.
+  last_attempt_at: string | null;
+  last_attempt_by: string | null;
+  last_error: string | null;
+  last_error_kind: 'rejected' | 'invalid_output' | 'transient' | 'account' | null;
+  rejected_at: string | null;
 }
 
 export interface Finding {
@@ -81,6 +94,17 @@ export interface QueueStats {
   count: number;
   oldest_created_at: string | null;
   last_answered_at: string | null;
+  // Pending requests a queue run skips: rejected, with no events since.
+  undecided: UndecidedRequest[];
+}
+
+export interface UndecidedRequest {
+  request_id: number;
+  finding_id: number;
+  entity_type: EntityType;
+  entity_key: string;
+  last_error: string | null;
+  rejected_at: string | null;
 }
 
 export interface FindingsSummary {

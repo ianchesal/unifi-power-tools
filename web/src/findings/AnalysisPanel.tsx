@@ -1,9 +1,10 @@
 import { Hourglass } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { relativeTime } from '@/format';
+import { formatUsd, relativeTime } from '@/format';
 import { hasCurrentRecommendation } from '@/lib/findingLogic';
 import { TONE_BADGE } from '@/lib/tone';
-import type { ClosedBy, Finding } from '@/types';
+import type { AnalysisRequest, ClosedBy, Finding } from '@/types';
+import { analyzerLabel } from './labels';
 import { ReliedOn } from './ReliedOn';
 import { RiskBadge } from './RiskBadge';
 
@@ -14,15 +15,44 @@ const CLOSED_HEADING: Record<ClosedBy, string> = {
   system: 'Closed before triage history was kept',
 };
 
+// Who gave the verdict, when, and what OpenRouter charged for this request.
+function Attribution({ analysis: a }: { analysis: AnalysisRequest }) {
+  const when = relativeTime(a.answered_at);
+  const parts = [`via ${analyzerLabel(a.analyzed_by)}`, when, a.cost_usd !== null && `AI cost ${formatUsd(a.cost_usd)}`];
+  return <span>{parts.filter(Boolean).join(' · ')}</span>;
+}
+
+// A pending request's last server-side attempt, which left it pending.
+function FailedAttempt({ request: r }: { request: AnalysisRequest }) {
+  if (!r.last_error) return null;
+  const what = r.last_error_kind === 'rejected' ? 'verdict was rejected' : 'last attempt failed';
+  return (
+    <p className="text-sm leading-relaxed [overflow-wrap:anywhere]">
+      {analyzerLabel(r.last_attempt_by)}'s {what}: {r.last_error}
+    </p>
+  );
+}
+
 // What the rules or AI concluded, in the form that fits the finding's status.
-export function AnalysisPanel({ finding, entryTitles }: { finding: Finding; entryTitles: ReadonlyMap<number, string> }) {
+export function AnalysisPanel({
+  finding,
+  entryTitles,
+  pending,
+}: {
+  finding: Finding;
+  entryTitles: ReadonlyMap<number, string>;
+  pending?: AnalysisRequest;
+}) {
   const a = finding.latest_analysis;
 
   if (finding.status === 'triaging') {
     return (
-      <div className="flex items-center gap-2 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-        <Hourglass className="size-4" aria-hidden />
-        Waiting for an AI analysis. Its results so far are shown here.
+      <div className="grid gap-3">
+        <div className="flex items-center gap-2 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
+          <Hourglass className="size-4" aria-hidden />
+          Waiting for an AI analysis. Its results so far are shown here.
+        </div>
+        {pending && <FailedAttempt request={pending} />}
       </div>
     );
   }
@@ -32,6 +62,11 @@ export function AnalysisPanel({ finding, entryTitles }: { finding: Finding; entr
       <div className="grid gap-3">
         {finding.closed_by && <h3 className="text-lg font-semibold">{CLOSED_HEADING[finding.closed_by]}</h3>}
         {finding.closed_reason && <p className="text-sm leading-relaxed">{finding.closed_reason}</p>}
+        {finding.closed_by === 'ai' && a && (
+          <p className="text-xs text-muted-foreground">
+            <Attribution analysis={a} />
+          </p>
+        )}
         {finding.closed_by === 'ai' && a?.why_now && <p className="text-sm leading-relaxed">{a.why_now}</p>}
         {/* Only an AI close relied on entries; an earlier attention verdict's citations don't explain a human close. */}
         <ReliedOn raw={finding.closed_by === 'ai' ? (a?.cited_entries ?? null) : null} titles={entryTitles} />
@@ -52,7 +87,7 @@ export function AnalysisPanel({ finding, entryTitles }: { finding: Finding; entr
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <RiskBadge risk={a.risk_level} />
-        {relativeTime(a.answered_at) && <span>via Claude Code · {relativeTime(a.answered_at)}</span>}
+        <Attribution analysis={a} />
       </div>
       <h3 className="text-lg leading-snug font-semibold text-balance">{a.summary}</h3>
       {a.recommended_action && (

@@ -10,11 +10,13 @@ against a UDM Pro). It does three jobs:
   traffic rules, port forwards and monitoring, as MCP tools.
 - **Triage.** Scheduled heuristics turn events into *findings*, code-driven
   rules close the mechanical ones, and the rest go to a Claude Code session over
-  MCP. Every finding ends up either closed, with the reason kept, or on a short
-  **Needs attention** list that says what to do in the UniFi console.
+  MCP, or, if you [give the service an OpenRouter key](#ai-analysis-with-openrouter-optional),
+  to a model it calls when you press a button. A decided finding is either
+  closed, with the reason kept, or on a short **Needs attention** list that says
+  what to do in the UniFi console.
 
 Everything is served from one process: a dashboard, a REST API and one `/mcp`
-endpoint carrying every tool. The service itself needs no LLM API key.
+endpoint carrying every tool. The service needs no LLM API key; one is optional.
 
 It replaces three earlier projects, now archived: `unifi-siem-sink`,
 `unifi-mcp-server` and `unifi-siem-lens`. Upgrading from those? See
@@ -362,7 +364,9 @@ The prompt tells Claude not to write any file itself.
 
 ## Running triage
 
-The service has no LLM access of its own. A Claude Code session does the analysis
+Without an
+[OpenRouter key](#ai-analysis-with-openrouter-optional) the service has no LLM
+access of its own. A Claude Code session does the analysis
 over MCP, guided by a **triage playbook** the service serves: the run procedure,
 when to close and when to send a finding to Needs attention, which UniFi
 actions to recommend, and guardrails the playbook can't be talked out of. It
@@ -400,6 +404,69 @@ them on with `UNIFI_ALLOW_WRITES=true`; leave that off for scheduled runs.
 picks up the MCP server from your Claude Code config (or pass `--mcp-config`).
 It expands the prompt's slash command the same way an interactive session does.
 This was checked with Claude Code 2.1.332.
+
+## AI analysis with OpenRouter (optional)
+
+With an [OpenRouter](https://openrouter.ai) API key, the service can work the
+analysis queue itself. It is off unless you set the key, and nothing runs on a
+schedule: a run starts only when you press a button.
+
+- **Analyze queue** (Today and `/admin`) takes up to 25 pending findings, highest
+  severity first, one call each. One run happens at a time.
+- **Analyze now**, on a finding still waiting for AI, takes that one.
+- **Re-analyze** queues a finding and analyzes it in the same click.
+
+The model gets no tools. Its answer must match a fixed JSON schema and then pass
+the same [verdict guardrails](#verdict-guardrails) as a Claude Code verdict. A
+rejected verdict is not retried: queue runs skip that finding until new events
+arrive for it, and Today lists it so you can open it (**Analyze now** tries it
+again) or run Claude Code. Each verdict shows its model and cost, and `/admin`
+shows the last run and total spend. Reviewing your feedback and proposing
+playbook changes stay with Claude Code.
+
+The MCP flow still works for everyone, with or without a key.
+
+### Configuration
+
+| Variable | Default | Description |
+|---|---|---|
+| `OPENROUTER_API_KEY` | *(unset)* | Setting it turns the feature on. It is read from the environment only, never stored in the databases |
+| `OPENROUTER_MODEL` | `anthropic/claude-haiku-5.5` | Any OpenRouter model with a zero-data-retention endpoint that supports structured outputs |
+| `OPENROUTER_TIMEOUT_MS` | `60000` | Timeout for each request to OpenRouter |
+
+Setting either of the last two without the key fails startup.
+
+### What is sent, and to whom
+
+For each finding, one request goes to OpenRouter, which passes it to the
+provider serving your model. It contains:
+
+- the triage instructions, your `TRUSTED_ADMIN_NAMES` and your active playbook
+  entries;
+- the finding, its history (including your notes) and earlier verdicts;
+- up to 20 recent events without their raw CEF line, each message cut at 500
+  characters. They include IP and MAC addresses, client names and any homelab
+  host and service names that match;
+- daily volume counts, activity since the last decision, and the client's name
+  from the UniFi controller.
+
+The UniFi firewall rule list and the network a client is on are not sent.
+Every request asks OpenRouter for zero-data-retention (ZDR) providers only.
+
+### Set up the OpenRouter account
+
+The service can't set these, so do it yourself:
+
+1. Give the key a credit limit, for example $5/month. This is the spending cap:
+   the app has none of its own.
+2. Add a guardrail to the key that allowlists only the model you use.
+3. In [privacy settings](https://openrouter.ai/settings/privacy), choose
+   **ZDR only**. This also excludes "Safety Retention" providers, which
+   OpenRouter otherwise counts as ZDR.
+
+The default model's only provider offering both ZDR and structured outputs is
+Google Vertex (checked December 2026), so there is no other provider to fall
+back to.
 
 ## Homelab/local-service enrichment
 
@@ -500,7 +567,9 @@ invoke it directly as `/server:analyzing-findings`.
 | `POST /api/findings/:id/reopen` | Operator reopens a `closed` finding back to needs attention: `{ note }` (required). |
 | `POST /api/findings/:id/reanalyze` | Re-queue a `closed` or `attention` finding for AI analysis. |
 | `GET /api/analysis-requests` | Pending requests, or all of a finding's with `?findingId=`. |
-| `GET /api/queue` | AI queue stats for the queue strip. |
+| `GET /api/queue` | AI queue stats, plus `undecided`: pending requests a queue run skips because the verdict was rejected and no events have arrived since. |
+| `GET /api/ai/run` | `{ ai_enabled, model, run, total_cost_usd }`: whether [OpenRouter analysis](#ai-analysis-with-openrouter-optional) is on, the current or last run, and total spend. |
+| `POST /api/ai/run` | Start a run over the queue (`{}`) or one request (`{ request_id }`). 202; 404 without a key, 409 if a run is going or the request isn't pending. |
 | `POST /api/admin/backfill-rule-triage` | Re-checks every never-decided `triaging` finding against the auto-triage rules; returns `{ checked, closed, byRule }`. |
 | `GET /api/playbook` | `{ entries, registry }`: active entries first, then retired, plus the homelab registry. `is_default` marks an active entry that is still shipped default text; it is also true for every retired entry, so only active ones should be labelled. |
 | `GET /api/playbook/proposals` | Proposals, newest first (`status=pending\|accepted\|rejected`, optional), each with the findings cited as evidence (`missing_evidence_count` counts cited findings that no longer exist) and the entry it would change. |
@@ -552,6 +621,9 @@ every `POST`/`PUT` there must send `Content-Type: application/json` (a body of
 | `TRUSTED_ADMIN_NAMES` | no | *(none)* | Comma-separated admin display names (as they appear in UniFi's own audit log, e.g. `Ian C.`) that auto-dismiss `new_source_ip` findings which are entirely explained by that admin logging into the UniFi console. Empty by default — this rule never fires until configured |
 | `SAFE_SIGNATURE_PREFIXES` | no | `ET DROP,ET CINS,ET TOR,ET COMPROMISED,ET DSHIELD` | Comma-separated IDS/IPS signature prefixes (Emerging Threats' reputation/blocklist rule-family naming convention) that auto-dismiss a finding when every backing event is a blocked hit from one of these signature families. Prefixes are matched via SQL `LIKE` (case-insensitive; a configured prefix containing `%` or `_` acts as a wildcard) — keep entries specific |
 | `HOMELAB_SERVICES_PATH` | no | `./data/homelab-services.json` | Path to a local, never-committed JSON file mapping LAN host IPs to the services running on them (e.g. a homelab server's Docker containers — see `server/homelab-services.example.json` for the shape). Analysis context labels event destinations that match an entry (e.g. `192.0.2.10:8989` → `sonarr`) instead of leaving them as bare IP:port. Missing file is a no-op — this enrichment is entirely optional |
+| `OPENROUTER_API_KEY` | no | *(unset)* | Turns on [AI analysis with OpenRouter](#ai-analysis-with-openrouter-optional) |
+| `OPENROUTER_MODEL` | no | `anthropic/claude-haiku-5.5` | The model it uses. Needs the key |
+| `OPENROUTER_TIMEOUT_MS` | no | `60000` | Per-request timeout for OpenRouter. Needs the key |
 | `LOG_LEVEL` | no | `info` | `error` \| `warn` \| `info` \| `debug` |
 
 Removed in 2.0.0, and rejected at startup with the replacement named:

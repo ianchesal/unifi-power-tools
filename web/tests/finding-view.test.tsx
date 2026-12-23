@@ -192,3 +192,51 @@ test('Analyze now on a request already answered says so and refreshes', async ()
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Analyze now' })).toBeNull());
   expect(screen.queryByText('A run is already in progress')).toBeNull();
 });
+
+test('verdict shows its model and cost', async () => {
+  mockApi(routes);
+  open(makeFinding({ latest_analysis: makeAnalysis({ analyzed_by: 'openrouter:anthropic/claude-haiku-5.5', cost_usd: 0.0007 }) }));
+  expect(screen.getByText(/via claude-haiku-5\.5 · .* · AI cost \$0\.0007/)).toBeInTheDocument();
+});
+
+test('a verdict with no recorded model came from Claude Code and shows no cost', async () => {
+  mockApi(routes);
+  open(makeFinding());
+  expect(screen.getByText(/via Claude Code/)).toBeInTheDocument();
+  expect(screen.queryByText(/AI cost/)).toBeNull();
+});
+
+test('a finding closed by AI is attributed too, one closed by the operator is not', async () => {
+  mockApi(routes);
+  const analysis = makeAnalysis({ verdict: 'close', analyzed_by: 'openrouter:anthropic/claude-haiku-5.5', cost_usd: 0.0007 });
+  const first = renderPage(
+    <FindingView finding={makeFinding({ status: 'closed', closed_by: 'ai', latest_analysis: analysis })} entryTitles={titles} onChanged={vi.fn()} />
+  );
+  expect(screen.getByText(/via claude-haiku-5\.5/)).toBeInTheDocument();
+  first.unmount();
+  open(makeFinding({ status: 'closed', closed_by: 'human', latest_analysis: analysis }));
+  expect(screen.queryByText(/via claude-haiku-5\.5/)).toBeNull();
+});
+
+const failedAttempt = (over: Record<string, unknown>) => [
+  { ...pending[0], last_attempt_by: 'openrouter:anthropic/claude-haiku-5.5', last_error: 'close needs an operator-backed entry', ...over },
+];
+
+test('pending request shows the last rejection', async () => {
+  mockApi({ ...routes, '/api/analysis-requests': failedAttempt({ last_error_kind: 'rejected' }) });
+  open(triaging());
+  expect(await screen.findByText("claude-haiku-5.5's verdict was rejected: close needs an operator-backed entry")).toBeInTheDocument();
+});
+
+test('pending request shows a failed attempt that was not a rejection', async () => {
+  mockApi({ ...routes, '/api/analysis-requests': failedAttempt({ last_error_kind: 'transient', last_error: 'timed out' }) });
+  open(triaging());
+  expect(await screen.findByText("claude-haiku-5.5's last attempt failed: timed out")).toBeInTheDocument();
+});
+
+test('an earlier failure is not shown once the request is decided', async () => {
+  mockApi(routes);
+  open(makeFinding({ latest_analysis: makeAnalysis({ last_error: 'timed out', last_error_kind: 'transient' }) }));
+  await settle();
+  expect(screen.queryByText(/timed out/)).toBeNull();
+});

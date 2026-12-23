@@ -65,7 +65,7 @@ export function FindingView({
         </header>
         <div className="grid lg:grid-cols-12">
           <section className="p-5 lg:col-span-5" aria-label="Verdict">
-            <AnalysisPanel finding={finding} entryTitles={entryTitles} />
+            <AnalysisPanel finding={finding} entryTitles={entryTitles} pending={pending ?? undefined} />
           </section>
           <section className="border-t p-5 lg:col-span-7 lg:border-t-0 lg:border-l" aria-label="Results">
             <ResultsPanel

@@ -4,11 +4,13 @@ import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { AnalyzeQueueButton } from '@/findings/AnalyzeQueueButton';
+import { undecidedTitle } from '@/findings/labels';
 import { relativeTime } from '@/format';
 import { type Health, healthLabel } from '@/lib/health';
 import { TRIAGE_PROMPT } from '@/lib/triage';
 import type { FindingsSummary, QueueStats } from '@/types';
 import { CopyTriageButton } from './CopyTriageButton';
+import { UndecidedLinks } from './UndecidedList';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -19,7 +21,7 @@ function Row({ state, title, children, action }: { state: 'ok' | 'wait' | 'probl
       <Icon className={state === 'problem' ? 'size-5 text-critical' : 'size-5'} aria-hidden />
       <div>
         <h3 className="font-semibold">{title}</h3>
-        <p className="text-sm text-muted-foreground">{children}</p>
+        <div className="text-sm text-muted-foreground">{children}</div>
       </div>
       {action && <div className="col-start-2 sm:col-start-3">{action}</div>}
     </li>
@@ -82,7 +84,7 @@ export function AllClear({ health, summary, queue }: { health: Health | null; su
               title={`${queue.count} finding${queue.count === 1 ? ' is' : 's are'} waiting for AI, the oldest from ${relativeTime(queue.oldest_created_at) ?? 'an unknown time'}`}
               action={
                 <div className="flex flex-wrap gap-2">
-                  <AnalyzeQueueButton count={queue.count} />
+                  <AnalyzeQueueButton queue={queue} />
                   <CopyTriageButton />
                 </div>
               }
@@ -94,6 +96,11 @@ export function AllClear({ health, summary, queue }: { health: Health | null; su
               {queue.last_answered_at ? `The last AI analysis was ${relativeTime(queue.last_answered_at)}.` : 'No AI analysis has run yet.'}
             </Row>
           ))}
+        {queue && queue.undecided.length > 0 && (
+          <Row state="wait" title={undecidedTitle(queue.undecided.length)}>
+            <UndecidedLinks requests={queue.undecided} />
+          </Row>
+        )}
         {closed && (
           <Row
             state="ok"
