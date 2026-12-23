@@ -80,7 +80,7 @@ describe('createOpenRouterClient', () => {
       type: 'json_schema',
       json_schema: { name: 'triage_verdict', strict: true, schema: VERDICT_JSON_SCHEMA },
     });
-    expect(body.max_tokens).toBe(1500);
+    expect(body.max_tokens).toBe(2500);
     expect(body.messages).toEqual([
       {
         role: 'system',
@@ -246,6 +246,15 @@ describe('createOpenRouterClient', () => {
     const err = await failure(complete(stub([() => res(200, choice({ finish_reason: 'length' }))])));
     expect(err.kind).toBe('invalid_output');
     expect(err.usage).toEqual({ tokens_in: 900, tokens_cached: 600, tokens_out: 120, cost_usd: 0.0012 });
+  });
+
+  it('an answer cut off at the token limit is not retryable; other bad output is', async () => {
+    const cut = await failure(complete(stub([() => res(200, choice({ finish_reason: 'length' }))])));
+    expect(cut.kind).toBe('invalid_output');
+    expect(cut.retryable).toBe(false);
+    expect(cut.message).toMatch(/^OpenRouter stopped at the 2500-token output limit/);
+    const empty = await failure(complete(stub([() => res(200, { ...OK, choices: [] })])));
+    expect(empty.retryable).toBe(true);
   });
 
   it('an invalid_output with no usage in the body carries none', async () => {

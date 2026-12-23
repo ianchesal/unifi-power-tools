@@ -53,15 +53,19 @@ export function fakeClient(replies: Reply[]): OpenRouterClient & {
   };
 }
 
-export const silentLogger = (): Logger & { errors: unknown[][] } => {
+export const silentLogger = (): Logger & { errors: unknown[][]; infos: unknown[][] } => {
   const errors: unknown[][] = [];
+  const infos: unknown[][] = [];
   return {
     errors,
+    infos,
     error: (...args) => {
       errors.push(args);
     },
     warn: () => {},
-    info: () => {},
+    info: (...args) => {
+      infos.push(args);
+    },
     debug: () => {},
   };
 };

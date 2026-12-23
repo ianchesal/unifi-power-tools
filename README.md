@@ -423,17 +423,20 @@ rejected verdict is not retried: queue runs skip that finding until new events
 arrive for it, and Today lists it so you can open it (**Analyze now** tries it
 again) or run Claude Code. An AI verdict shows who gave it (the model, or Claude
 Code) and any OpenRouter cost, and `/admin` shows the last run since the service
-started and total spend. Reviewing your feedback and proposing
-playbook changes stay with Claude Code.
+started and total spend. The server log has one line per analyzed request
+(outcome, model, cost) and a summary at the end of each run.
 
-The MCP flow still works for everyone, with or without a key.
+Reviewing your feedback and proposing playbook changes stay with Claude Code.
+With the key set the dashboard no longer shows the triage command, but the MCP
+flow still works, with or without a key: run `/mcp__unifi-power-tools__triage`
+now and then so the playbook keeps learning from your closes and reopens.
 
 ### Configuration
 
 | Variable | Default | Description |
 |---|---|---|
 | `OPENROUTER_API_KEY` | *(unset)* | Setting it turns the feature on. It is read from the environment only, never stored in the databases |
-| `OPENROUTER_MODEL` | `anthropic/claude-haiku-5.5` | Any OpenRouter model with a zero-data-retention endpoint that supports structured outputs |
+| `OPENROUTER_MODEL` | `anthropic/claude-haiku-5.5` | Any OpenRouter model with a zero-data-retention endpoint that supports structured outputs. Name one model: a router such as `openrouter/auto` picks a different model per call, which defeats prompt caching and can pick reasoning models that run out of output tokens |
 | `OPENROUTER_TIMEOUT_MS` | `60000` | Timeout for each request to OpenRouter |
 
 Setting either of the last two without the key fails startup.
@@ -441,7 +444,9 @@ Setting either of the last two without the key fails startup.
 ### What is sent, and to whom
 
 Each finding is sent on its own to OpenRouter, which passes it to the provider
-serving your model. An unusable answer is retried once. A request contains:
+serving your model. An unusable answer is retried once, unless it was cut off at
+the 2500-token output limit: asking again would only be cut off again. A request
+contains:
 
 - the triage instructions, your `TRUSTED_ADMIN_NAMES` and your active playbook
   entries;

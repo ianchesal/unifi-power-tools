@@ -11,6 +11,7 @@ import {
   aiDeps,
   completion,
   fakeClient,
+  MODEL,
   queuedFor,
   silentLogger,
   verdictJson,
@@ -142,6 +143,29 @@ describe('createAiRunner', () => {
     expect(status.cost_usd).toBeCloseTo(0.004);
     expect(status.started_at).not.toBeNull();
     expect(status.finished_at).not.toBeNull();
+  });
+
+  it('logs one line per request and a summary', async () => {
+    const { lensDb, eventsDb, requests } = setup(2);
+    const logger = silentLogger();
+    const client = fakeClient([
+      closes,
+      () => {
+        throw new OpenRouterError('transient', 'OpenRouter returned HTTP 502: bad gateway', 502);
+      },
+    ]);
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, client, { logger }));
+
+    runner.start({});
+    await runner.idle();
+
+    const lines = logger.infos.map((args) => args.join(' '));
+    const [first, second] = requests;
+    expect(lines).toEqual([
+      `AI run: request ${first.id} (finding ${first.finding_id}) closed · ${MODEL} · $0.0020`,
+      `AI run: request ${second.id} (finding ${second.finding_id}) failed · ${client.model} · $0.0000: OpenRouter returned HTTP 502: bad gateway`,
+      'AI run finished: 2/2 done, 1 closed, 0 need you, 0 rejected, 1 failed, 0 skipped, $0.0020',
+    ]);
   });
 
   it('account error stops the run', async () => {

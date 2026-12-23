@@ -435,3 +435,18 @@ Items marked "builder's call" above, plus module layout inside
 - `GET /api/ai/run` has its own rate limiter (1200 requests per 15 minutes) and
   is skipped by the general `/api` limiter, so polling during a long run can't
   lock the dashboard out. The session cookie is still required.
+
+## Amendments (2026-12-23, after first live run)
+
+The first live run used `OPENROUTER_MODEL=openrouter/auto`: four of seven
+answers hit `max_tokens` on both calls.
+
+- `max_tokens` is 2500, not 1500: successful answers used up to ~1400 tokens,
+  and `reasoning` alone may be 4000 characters.
+- An answer cut off at `max_tokens` (`finish_reason: length`) is
+  `invalid_output` but not retried: the retry would be cut off too, and billed.
+  Other unusable answers still get one retry.
+- The runner logs one info line per request (request and finding ids, outcome,
+  the model that answered, its cost, the sanitised error) and a run summary.
+- With AI on, the dashboard hides the Claude Code triage command and its Copy
+  button; the MCP flow is unchanged.
