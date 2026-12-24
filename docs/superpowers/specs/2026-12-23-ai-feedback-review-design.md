@@ -275,3 +275,22 @@ Migration 8:
 - Module layout under `server/src/ai/` (`feedbackReview.ts`, its input builder
   and its schema file).
 - UI copy beyond what is quoted above.
+
+## Amendments (2026-12-23, final review)
+
+- A proposal's `title` or `body` over its cap (120 / 1000 characters, trimmed) is
+  not clipped: the parser marks it and the proposal is recorded as skipped with
+  the reason "title over 120 characters" or "body over 1000 characters", keeping
+  the clipped text for the card. An edit's text replaces the entry's whole text,
+  so a cut body would file text the model never meant; the prompt says an edit
+  is the complete replacement text, and one that won't fit goes in `summary`. A
+  retire is exempt, since its text comes from the entry. Every other string is
+  still clipped as above.
+- A retire sends an empty `title` and `body` and gives its reason in
+  `rationale`. The Last feedback review card shows a skipped proposal's
+  rationale as well as its body.
+- When a rule closed something wrongly and no playbook change would help, the
+  feedback prompt puts "consider narrowing rule X" in `summary`. This is in the
+  feedback-only field list; `SUGGESTION_RULES` is unchanged.
+- The shared rule (`SUGGESTION_RULES`) says "the finding and history row ids",
+  not "feedback row ids", matching the MCP playbook's `evidence.history_ids`.
