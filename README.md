@@ -489,7 +489,8 @@ no tools, ZDR, a strict JSON schema. The request contains:
   the AI verdict you were reacting to;
 - event counts for that finding over the 14 days before your decision: totals by
   action, top ports, destination IPs, counterparts (the top 5 signatures for an IP
-  or client finding) and client names;
+  or client finding), the top client names and MAC addresses, and the first and
+  last event times;
 - your pending proposals and recent rejected ones, so it doesn't repeat them.
 
 Event messages, raw CEF, firewall rules, client networks and
