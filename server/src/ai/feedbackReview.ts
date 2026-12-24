@@ -155,7 +155,8 @@ export async function reviewFeedback(deps: AiDeps, nowIso: () => string): Promis
         throw err;
       }
       addUsage(completion.usage);
-      model = `openrouter:${completion.model}`;
+      // The provider names the answering model: it is stored and logged, so redacted.
+      model = `openrouter:${redact(completion.model)}`;
       answer = parseFeedbackReview(completion.content);
       if (answer.ok) break;
     }

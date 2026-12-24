@@ -519,4 +519,28 @@ describe('reviewFeedback', () => {
     expect(JSON.stringify(review)).not.toContain('KEY');
     expect(review?.summary).toBe('[r] in summary');
   });
+
+  it('redacts a filed proposal and the answering model wherever they are stored or logged', async () => {
+    const { lensDb, eventsDb } = setup();
+    const logger = silentLogger();
+    const client = fakeClient([
+      () => ({
+        ...completion(reviewJson([proposal({ title: 'KEY title', body: 'KEY body', rationale: 'KEY rationale' })])),
+        model: 'vendor/KEY-model',
+      }),
+    ]);
+    const deps = aiDeps(lensDb, eventsDb, client, { logger, redact: (s) => s.replaceAll('KEY', '[r]') });
+    const result = await reviewFeedback(deps, now);
+    expect(result).toMatchObject({ created: 1 });
+    expect(aiProposals(lensDb)).toEqual([
+      expect.objectContaining({
+        title: '[r] title',
+        body: '[r] body',
+        rationale: '[r] rationale',
+        proposed_via: 'openrouter:vendor/[r]-model',
+      }),
+    ]);
+    expect(latestFeedbackReview(lensDb)?.model).toBe('openrouter:vendor/[r]-model');
+    expect(JSON.stringify(logger.infos)).not.toContain('KEY');
+  });
 });
