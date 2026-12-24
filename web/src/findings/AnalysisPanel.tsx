@@ -15,7 +15,7 @@ const CLOSED_HEADING: Record<ClosedBy, string> = {
   system: 'Closed before triage history was kept',
 };
 
-// Who gave the verdict, when, and what OpenRouter charged for this request.
+// Who gave the verdict, when, and what the AI provider reported it cost for this request.
 function Attribution({ analysis: a }: { analysis: AnalysisRequest }) {
   const when = relativeTime(a.answered_at);
   const parts = [`via ${analyzerLabel(a.analyzed_by)}`, when, a.cost_usd !== null && `AI cost ${formatUsd(a.cost_usd)}`];

@@ -30,6 +30,7 @@ function config(): Config {
     trustProxy: null,
     unifi: null,
     ai: null,
+    warnings: [],
   };
 }
 
@@ -78,8 +79,23 @@ describe('start', () => {
   it.each([
     [null, 'AI: not configured'],
     [
-      { apiKey: 'sk-or-test-0123456789', model: 'test/model', timeoutMs: 1000 },
+      {
+        provider: 'openrouter' as const,
+        apiKey: 'sk-or-test-0123456789',
+        model: 'test/model',
+        timeoutMs: 1000,
+      },
       'AI: OpenRouter test/model',
+    ],
+    [
+      {
+        provider: 'litellm' as const,
+        baseUrl: 'http://127.0.0.1:4000',
+        apiKey: 'sk-or-test-litellm',
+        model: 'triage',
+        timeoutMs: 1000,
+      },
+      'AI: LiteLLM triage',
     ],
   ])('logs whether AI is configured, never the key (%#)', async (ai, expected) => {
     const lines: string[] = [];
@@ -90,5 +106,16 @@ describe('start', () => {
     await running.stop();
     expect(lines).toContain(expected);
     expect(lines.join('\n')).not.toContain('sk-or-test');
+  });
+
+  it('logs each config warning at warn level', async () => {
+    const warned: string[] = [];
+    const quiet = () => {};
+    const running = await start(
+      { ...config(), warnings: ['first warning', 'second warning'] },
+      { error: quiet, warn: (m: string) => warned.push(m), info: quiet, debug: quiet }
+    );
+    await running.stop();
+    expect(warned).toEqual(['first warning', 'second warning']);
   });
 });

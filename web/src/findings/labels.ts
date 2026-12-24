@@ -22,10 +22,13 @@ export function triggerLabel(t: Trigger): string {
 }
 
 
-// Who gave a verdict or made an attempt: an OpenRouter model by the last part of
-// its slug, else a Claude Code session (also the case before this was recorded).
+// Who gave a verdict or made an attempt: an AI provider's model (openrouter: or
+// litellm:) by the last part of its slug, else a Claude Code session (also the
+// case before this was recorded).
+const PROVIDER_PREFIXES = ['openrouter:', 'litellm:'];
+
 export function analyzerLabel(by: string | null): string {
-  if (!by?.startsWith('openrouter:')) return 'Claude Code';
+  if (!by || !PROVIDER_PREFIXES.some((p) => by.startsWith(p))) return 'Claude Code';
   return by.slice(Math.max(by.lastIndexOf('/'), by.indexOf(':')) + 1);
 }
 

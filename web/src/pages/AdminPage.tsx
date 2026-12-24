@@ -21,7 +21,7 @@ import { useAiRun } from '@/lib/aiRun';
 import { useRefresh } from '@/lib/refresh';
 import { useLatest } from '@/lib/useLatest';
 import { PageHeader } from '@/shell/PageHeader';
-import type { QueueStats, RunStatus } from '@/types';
+import type { AiProvider, QueueStats, RunStatus } from '@/types';
 
 interface BackfillResult {
   checked: number;
@@ -55,6 +55,11 @@ function lastRunText(run: RunStatus | null): string {
   return `Last run ${relativeTime(run.finished_at) ?? 'at an unknown time'}: ${run.done} analyzed, ${run.closed} closed, ${run.attention} need you, ${run.rejected} rejected, ${run.failed} failed · ${formatUsd(run.cost_usd)}`;
 }
 
+const PROVIDER_PHRASE: Record<AiProvider, string> = {
+  openrouter: 'through OpenRouter',
+  litellm: 'through your LiteLLM proxy',
+};
+
 function AiAnalysisCard() {
   const { key } = useRefresh();
   const { info } = useAiRun();
@@ -66,7 +71,7 @@ function AiAnalysisCard() {
       <CardHeader>
         <CardTitle>AI analysis</CardTitle>
         <CardDescription>
-          Sends findings still waiting on AI to {info.model} through OpenRouter, which closes each one or marks it as needing you.
+          Sends findings still waiting on AI to {info.model} {PROVIDER_PHRASE[info.provider ?? 'openrouter']}, which closes each one or marks it as needing you.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-1 text-sm">

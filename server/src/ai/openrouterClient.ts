@@ -1,19 +1,35 @@
 import type { AiConfig } from '../config.js';
 import {
+  classifyStatus,
+  count,
+  httpError,
+  type Json,
+  networkError as netError,
+  parseJson,
+  quoter,
+  type ReadOptions,
+  readCompletion,
+} from './chatHttp.js';
+import {
   type AiClient,
   AiError,
   type CallOptions,
   type Completion,
   DEFAULT_OPTIONS,
   type ErrorKind,
+  PROVIDER_NAMES,
 } from './client.js';
 
 const API = 'https://openrouter.ai/api/v1';
-const QUOTE_LIMIT = 300;
-const BAD_FINISH_REASONS = new Set(['length', 'content_filter', 'error']);
+const PROVIDER = PROVIDER_NAMES.openrouter;
+
+type OpenRouterConfig = Pick<
+  Extract<AiConfig, { provider: 'openrouter' }>,
+  'apiKey' | 'model' | 'timeoutMs'
+>;
 
 export function classifyHttpError(status: number, bodyText: string): ErrorKind {
-  if (status === 408 || status === 429 || status >= 500) return 'transient';
+  if (classifyStatus(status) === 'transient') return 'transient';
   // 'reasoning' alone isn't enough: our verdict schema has a property of that name.
   if (
     status === 400 &&
@@ -25,47 +41,16 @@ export function classifyHttpError(status: number, bodyText: string): ErrorKind {
   return 'account';
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: untrusted JSON, every read is checked
-type Json = any;
-
-function parseJson(text: string): Json {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return undefined;
-  }
-}
-
-const count = (value: unknown): number => (typeof value === 'number' ? value : 0);
-
-function readUsage(usage: Json): Completion['usage'] | undefined {
-  if (!usage || typeof usage !== 'object') return undefined;
-  return {
-    tokens_in: count(usage.prompt_tokens),
-    tokens_cached: count(usage.prompt_tokens_details?.cached_tokens),
-    tokens_out: count(usage.completion_tokens),
-    cost_usd: count(usage.cost),
-  };
-}
-
-export function createOpenRouterClient(cfg: AiConfig, fetchImpl: typeof fetch = fetch): AiClient {
+export function createOpenRouterClient(
+  cfg: OpenRouterConfig,
+  fetchImpl: typeof fetch = fetch
+): AiClient {
   let effort: 'none' | 'low' = 'none';
   // Cached for the process; dropped on failure so a later run asks again.
   let lookup: Promise<string[]> | null = null;
 
-  // Redact before cutting, so a cut can't leave part of the key behind.
-  const quote = (text: string) => text.replaceAll(cfg.apiKey, '[redacted]').slice(0, QUOTE_LIMIT);
-
-  // The underlying error's message is never quoted: fetch puts a rejected header
-  // value, which here is the key, into it.
-  function networkError(err: unknown): AiError {
-    const { name, cause } = (err ?? {}) as { name?: string; cause?: { code?: unknown } };
-    if (name === 'TimeoutError') {
-      return new AiError('transient', `OpenRouter timed out after ${cfg.timeoutMs} ms`);
-    }
-    const code = typeof cause?.code === 'string' ? ` (${quote(cause.code)})` : '';
-    return new AiError('transient', `OpenRouter request failed${code}`);
-  }
+  const quote = quoter(cfg.apiKey);
+  const networkError = (err: unknown) => netError(PROVIDER, err, cfg.timeoutMs, quote);
 
   async function request(path: string, body?: object): Promise<{ status: number; text: string }> {
     let status: number;
@@ -87,11 +72,7 @@ export function createOpenRouterClient(cfg: AiConfig, fetchImpl: typeof fetch = 
       throw networkError(err);
     }
     if (status < 200 || status >= 300) {
-      throw new AiError(
-        classifyHttpError(status, text),
-        `OpenRouter returned HTTP ${status}: ${quote(text)}`,
-        status
-      );
+      throw httpError(PROVIDER, classifyHttpError(status, text), status, text, quote);
     }
     return { status, text };
   }
@@ -134,35 +115,12 @@ export function createOpenRouterClient(cfg: AiConfig, fetchImpl: typeof fetch = 
     return params;
   }
 
-  function readCompletion(status: number, text: string, maxTokens: number): Completion {
-    const body = parseJson(text);
-    const usage = readUsage(body?.usage);
-    const invalid = (what: string, detail = text, retryable = true) =>
-      new AiError(
-        'invalid_output',
-        `OpenRouter ${what}: ${quote(detail)}`,
-        status,
-        usage,
-        retryable
-      );
-    if (body?.error) throw invalid('answered with an error');
-    const choice = body?.choices?.[0];
-    if (!choice) throw invalid('returned no choices');
-    if (choice.finish_reason === 'length') {
-      throw invalid(`stopped at the ${maxTokens}-token output limit`, text, false);
-    }
-    if (BAD_FINISH_REASONS.has(choice.finish_reason)) {
-      throw invalid(`stopped with finish_reason ${choice.finish_reason}`);
-    }
-    if (choice.message?.refusal) throw invalid('refused', String(choice.message.refusal));
-    const content = choice.message?.content;
-    if (typeof content !== 'string' || !content) throw invalid('returned no content');
-    return {
-      content,
-      model: typeof body.model === 'string' ? body.model : cfg.model,
-      usage: usage ?? { tokens_in: 0, tokens_cached: 0, tokens_out: 0, cost_usd: 0 },
-    };
-  }
+  const read: ReadOptions = {
+    provider: PROVIDER,
+    model: cfg.model,
+    quote,
+    cost: (body) => count(body?.usage?.cost),
+  };
 
   async function attempt(
     system: string,
@@ -190,7 +148,7 @@ export function createOpenRouterClient(cfg: AiConfig, fetchImpl: typeof fetch = 
       });
       // Remembered only once accepted: 'low' bills reasoning on every call.
       if (sent === 'low') effort = 'low';
-      return readCompletion(status, text, opts.maxTokens);
+      return readCompletion(read, status, text, opts.maxTokens);
     } catch (err) {
       if (!(err instanceof AiError) || err.kind !== 'reasoning_effort') throw err;
       // A model with mandatory reasoning rejects 'none'.
@@ -208,5 +166,5 @@ export function createOpenRouterClient(cfg: AiConfig, fetchImpl: typeof fetch = 
     return attempt(system, user, opts, params.includes('reasoning') ? effort : null);
   }
 
-  return { model: cfg.model, complete };
+  return { provider: 'openrouter', model: cfg.model, complete };
 }

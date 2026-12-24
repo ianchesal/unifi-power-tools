@@ -101,6 +101,7 @@ export const baseConfig = {
   maxMessageBytes: 16384,
   unifi: null,
   ai: null,
+  warnings: [],
 } as Config;
 
 // Everything createApp needs, in memory: a bound listener stub and no UniFi.

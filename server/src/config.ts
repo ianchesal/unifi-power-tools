@@ -28,15 +28,25 @@ export interface Config {
   homelabServicesPath: string;
   // null when UniFi isn't configured (neither UNIFI_HOST nor UNIFI_API_KEY set).
   unifi: UnifiConfig | null;
-  // null when OPENROUTER_API_KEY is unset: no in-app AI analysis.
+  // null when neither AI_PROVIDER nor the deprecated OPENROUTER_API_KEY is
+  // set: no in-app AI analysis.
   ai: AiConfig | null;
+  // Problems that don't stop startup; start() logs each one.
+  warnings: string[];
 }
 
-export interface AiConfig {
-  apiKey: string;
-  model: string;
-  timeoutMs: number;
-}
+export type AiProvider = 'openrouter' | 'litellm';
+
+export type AiConfig =
+  | { provider: 'openrouter'; apiKey: string; model: string; timeoutMs: number }
+  // apiKey null: the proxy takes no key, and no Authorization header is sent.
+  | {
+      provider: 'litellm';
+      baseUrl: string;
+      apiKey: string | null;
+      model: string;
+      timeoutMs: number;
+    };
 
 export interface UnifiConfig {
   host: string;
@@ -68,19 +78,95 @@ function loadUnifiConfig(): UnifiConfig | null {
   };
 }
 
-function loadAiConfig(): AiConfig | null {
-  const apiKey = process.env.OPENROUTER_API_KEY?.trim() ?? '';
+const DEFAULT_OPENROUTER_MODEL = 'anthropic/claude-haiku-5.5';
+const AI_VARS = ['AI_PROVIDER', 'AI_API_KEY', 'AI_BASE_URL', 'AI_MODEL', 'AI_TIMEOUT_MS'];
+const OPENROUTER_VARS = ['OPENROUTER_API_KEY', 'OPENROUTER_MODEL', 'OPENROUTER_TIMEOUT_MS'];
+
+const envValue = (name: string): string => process.env[name]?.trim() ?? '';
+
+function loadAiConfig(warnings: string[]): AiConfig | null {
+  const provider = envValue('AI_PROVIDER');
+  if (!provider) {
+    for (const name of AI_VARS) {
+      if (envValue(name)) throw new Error(`${name} is set but AI_PROVIDER is not`);
+    }
+    return loadDeprecatedOpenRouterConfig(warnings);
+  }
+  for (const name of OPENROUTER_VARS) {
+    if (envValue(name)) {
+      throw new Error(`${name} is deprecated and can't be combined with AI_PROVIDER; unset it`);
+    }
+  }
+  const apiKey = envValue('AI_API_KEY');
+  if (provider === 'openrouter') {
+    if (envValue('AI_BASE_URL')) {
+      throw new Error('AI_BASE_URL is only used with AI_PROVIDER=litellm; unset it');
+    }
+    if (!apiKey) throw new Error('AI_PROVIDER=openrouter requires AI_API_KEY');
+    return {
+      provider,
+      apiKey,
+      model: envValue('AI_MODEL') || DEFAULT_OPENROUTER_MODEL,
+      timeoutMs: parsePositiveIntEnv('AI_TIMEOUT_MS', 60000),
+    };
+  }
+  if (provider === 'litellm') {
+    const baseUrl = parseBaseUrl(envValue('AI_BASE_URL'));
+    const model = envValue('AI_MODEL');
+    if (!model) throw new Error('AI_PROVIDER=litellm requires AI_MODEL (the proxy model name)');
+    if (apiKey && baseUrl.protocol === 'http:' && !isLoopback(baseUrl.hostname)) {
+      warnings.push(
+        `AI_BASE_URL uses http:// to ${baseUrl.host}: AI_API_KEY and every prompt travel unencrypted`
+      );
+    }
+    return {
+      provider,
+      baseUrl: baseUrl.href.replace(/\/+$/, ''),
+      apiKey: apiKey || null,
+      model,
+      timeoutMs: parsePositiveIntEnv('AI_TIMEOUT_MS', 120000),
+    };
+  }
+  throw new Error(`AI_PROVIDER must be openrouter or litellm, got: "${provider}"`);
+}
+
+function parseBaseUrl(raw: string): URL {
+  if (!raw) throw new Error('AI_PROVIDER=litellm requires AI_BASE_URL');
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    throw new Error(`AI_BASE_URL must be an http:// or https:// URL, got: "${raw}"`);
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error(`AI_BASE_URL must be an http:// or https:// URL, got: "${raw}"`);
+  }
+  return url;
+}
+
+// URL.hostname keeps the brackets on an IPv6 literal.
+function isLoopback(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '[::1]' || /^127(\.\d{1,3}){3}$/.test(hostname);
+}
+
+// The pre-AI_PROVIDER configuration, read exactly as before.
+function loadDeprecatedOpenRouterConfig(warnings: string[]): AiConfig | null {
+  const apiKey = envValue('OPENROUTER_API_KEY');
   if (!apiKey) {
     for (const name of ['OPENROUTER_MODEL', 'OPENROUTER_TIMEOUT_MS']) {
-      if (process.env[name]?.trim()) {
+      if (envValue(name)) {
         throw new Error(`${name} is set but OPENROUTER_API_KEY is not`);
       }
     }
     return null;
   }
+  warnings.push(
+    'OPENROUTER_API_KEY, OPENROUTER_MODEL and OPENROUTER_TIMEOUT_MS are deprecated and will stop working in a future version: set AI_PROVIDER=openrouter, AI_API_KEY, AI_MODEL and AI_TIMEOUT_MS instead'
+  );
   return {
+    provider: 'openrouter',
     apiKey,
-    model: process.env.OPENROUTER_MODEL?.trim() || 'anthropic/claude-haiku-5.5',
+    model: envValue('OPENROUTER_MODEL') || DEFAULT_OPENROUTER_MODEL,
     timeoutMs: parsePositiveIntEnv('OPENROUTER_TIMEOUT_MS', 60000),
   };
 }
@@ -155,6 +241,8 @@ export function loadConfig(): Config {
   }
 
   const lanCidrs = parseCommaList(process.env.LAN_CIDRS);
+  const warnings: string[] = [];
+  const ai = loadAiConfig(warnings);
 
   return {
     port: parseIntEnv('PORT', 3002),
@@ -176,6 +264,7 @@ export function loadConfig(): Config {
       : DEFAULT_SAFE_SIGNATURE_PREFIXES,
     homelabServicesPath: process.env.HOMELAB_SERVICES_PATH ?? './data/homelab-services.json',
     unifi: loadUnifiConfig(),
-    ai: loadAiConfig(),
+    ai,
+    warnings,
   };
 }

@@ -17,7 +17,7 @@ import { type AiClient, AiError, type Completion } from './client.js';
 import { renderUserMessage, trimForModel } from './trimContext.js';
 import { type ParseResult, parseModelVerdict } from './verdictSchema.js';
 
-// One pending request through OpenRouter: context, one call (retried once on
+// One pending request through the AI provider: context, one call (retried once on
 // unusable output, unless the answer was cut off at the token limit), then the same guardrails a Claude Code verdict goes through.
 
 const ERROR_MAX_CHARS = 500;
@@ -67,7 +67,7 @@ export async function analyzeRequestDetailed(
   const { lensDb, client } = deps;
   const logger = deps.logger ?? createLogger('info');
   const sanitise = sanitiser(deps.redact ?? ((s) => s));
-  const by = `openrouter:${client.model}`;
+  const by = `${client.provider}:${client.model}`;
 
   // When the context was built: a rejection is stamped with it, not with the
   // failure time, so an event that arrived during the call (and may be what
@@ -140,7 +140,7 @@ export async function analyzeRequestDetailed(
     applyAiVerdict(
       lensDb,
       requestId,
-      { ...parsed.input, analyzed_by: `openrouter:${completion.model}` },
+      { ...parsed.input, analyzed_by: `${client.provider}:${completion.model}` },
       guardrailContextFor(deps, requestId),
       nowIso()
     );

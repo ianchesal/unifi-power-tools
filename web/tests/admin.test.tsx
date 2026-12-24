@@ -73,6 +73,14 @@ test('AI on gives Admin an AI analysis section', async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: 'Analyze queue' })).toBeEnabled());
 });
 
+test.each([
+  ['openrouter', 'through OpenRouter'],
+  ['litellm', 'through your LiteLLM proxy'],
+] as const)('the AI section names the %s provider', async (provider, phrase) => {
+  renderAdmin('/admin', { '/api/ai/run': { ...aiOn(), provider, model: 'triage' } });
+  expect(await screen.findByText(new RegExp(`to triage ${phrase}, which closes each one`))).toBeInTheDocument();
+});
+
 test('admin shows total AI spend', async () => {
   renderAdmin('/admin', { '/api/ai/run': { ...aiOn(), total_cost_usd: 0.1234 } });
   expect(await screen.findByText('Total AI spend: $0.1234')).toBeInTheDocument();

@@ -35,7 +35,7 @@ export interface PlaybookProposal {
   evidence: Evidence;
   status: ProposalStatus;
   proposed_by: ProposedBy;
-  // What made an AI proposal, e.g. openrouter:<model>; null when not recorded.
+  // What made an AI proposal, e.g. openrouter:<model> or litellm:<model>; null when not recorded.
   proposed_via: string | null;
   created_at: string;
   decided_at: string | null;

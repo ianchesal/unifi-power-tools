@@ -22,9 +22,10 @@ does three jobs for a UniFi network. It was three repos until v2.0.0
    its own (no API key): a Claude Code session (subscription-authenticated, configured
    with this project's `/mcp` endpoint) fetches pending requests, reasons
    about them with real event context, and posts a verdict (`close` or
-   `attention`) back via `submit_analysis`. With the optional
-   `OPENROUTER_API_KEY`, the operator can instead press a button and the server
-   sends pending requests to a model on OpenRouter (`server/src/ai/`). The MCP
+   `attention`) back via `submit_analysis`. With an optional AI provider
+   (`AI_PROVIDER`: OpenRouter or a LiteLLM proxy), the operator can instead
+   press a button and the server sends pending requests to its model
+   (`server/src/ai/`). The MCP
    handoff works either way. Inside the code this layer is
    still called "lens" (`lens.db`, `LensDb`).
 
@@ -126,7 +127,7 @@ ad blockers filter it.
   `analysis_requests` (the Claude Code handoff queue), plus `seen_clients`
   (first-seen tracking for client findings, below), `finding_history`
   (the per-finding audit trail, written by `pipeline.ts`), `meta` (the
-  session-signing secret), `ai_feedback_reviews` (one row per OpenRouter
+  session-signing secret), `ai_feedback_reviews` (one row per AI-provider
   feedback review: cost, summary, registry candidates, skipped proposals) and
   the playbook tables `playbook_entries`, `playbook_proposals` and
   `playbook_defaults_seen`.
@@ -246,17 +247,33 @@ checked (fails closed), must cite at least one operator-backed entry
 cancelled or nonexistent request.
 
 `analysis_requests.source` (`'ai' | 'rule'`) distinguishes an AI verdict
-(`analyzed_by`: `claude_code` or `openrouter:<model>`) from one the rule engine wrote directly (`closeByRule`); rule rows are
+(`analyzed_by`: `claude_code`, `openrouter:<model>` or `litellm:<model>`) from one the rule engine wrote directly (`closeByRule`); rule rows are
 inserted already `answered`, never pass through `pending`, and the dashboard
 shows which produced a decision.
 
 ### AI analysis (`server/src/ai/`)
 
-Optional: `config.ai` is null without `OPENROUTER_API_KEY`. Design:
-`docs/superpowers/specs/2026-12-23-openrouter-analysis-design.md`.
+Optional: `config.ai` is null without `AI_PROVIDER` (or the deprecated
+`OPENROUTER_API_KEY`). Design:
+`docs/superpowers/specs/2026-12-23-openrouter-analysis-design.md`, and for what
+LiteLLM does differently `docs/superpowers/specs/2026-12-24-litellm-analysis-design.md`.
 
-- **No tools.** One request per finding, `provider: { zdr: true,
-  require_parameters: true }`, a single `model` and a strict `json_schema`. The
+- **Providers.** `AiClient` (`client.ts`: `provider`, `model`, `complete`) has
+  one implementation per provider, picked by `createAiClient` from
+  `config.ai.provider`; `chatHttp.ts` holds the response reading, error naming
+  and key redaction both share. Errors are `AiError` (`kind` `account |
+  transient | invalid_output`, `status`, `usage`, `retryable`), named after the
+  provider called. Attribution is `<provider>:<answering model>`.
+  `openrouterClient.ts` looks the model up on `/models` once (needs
+  `structured_outputs`), sends `provider: { zdr: true, require_parameters: true
+  }`, `reasoning: { effort }` (retrying `none` as `low` on a reasoning-effort 400)
+  and a `cache_control` system block; cost is `usage.cost`. `litellmClient.ts`
+  posts to `<AI_BASE_URL>/chat/completions` with none of that (the proxy's model
+  alias owns reasoning and routing), a plain-string system message, and no
+  `Authorization` header without a key; cost is the `x-litellm-response-cost`
+  header, 0 when missing or unparseable. Both map 408/429/5xx to `transient` and
+  any other non-2xx to `account`, and never follow redirects.
+- **No tools.** One request per finding, a single `model` and a strict `json_schema`. The
   model reads attacker-influenced event text, so it can only answer. Context is
   `buildAnalysisContext` cut down by `trimContext.ts` (no firewall rules, the
   enricher's client network, `raw` or previous attempt) and tagged as untrusted; the answer
@@ -271,7 +288,7 @@ Optional: `config.ai` is null without `OPENROUTER_API_KEY`. Design:
   every 2 s) has its own rate limit, outside the general `/api` one. Each
   request gets one info log line (outcome, answering model, cost, sanitised
   error) and each run a summary. Unusable output is retried once, except an
-  answer cut off at `max_tokens` (2500; `OpenRouterError.retryable` false).
+  answer cut off at `max_tokens` (2500; `AiError.retryable` false).
   With `ai_enabled` the dashboard hides the Claude Code triage command.
 - **Shared playbook text.** The verdict prompt (`VERDICT_PLAYBOOK`) and the MCP
   playbook are joins of constants in `mcp/playbook/core.ts`. A section both
@@ -316,7 +333,7 @@ Operator-approved entries about this network, learned through proposals.
   make default text operator-backed while the page shows two identical columns.
   `humanChange` records a dashboard change as a proposal and accepts it at once,
   so the proposal table is the change log. MCP and the feedback review can only
-  create pending `ai` proposals; `proposed_via` is `openrouter:<model>` for the
+  create pending `ai` proposals; `proposed_via` is `<provider>:<model>` for the
   review's and NULL otherwise. Outside seeding (which accepts a new default's `add` and rejects a
   superseded default update), only REST (`api/playbook.ts`) accepts or rejects:
   every write there requires a JSON body so a cross-site request can't make one,
@@ -340,7 +357,7 @@ Operator-approved entries about this network, learned through proposals.
   rows. A reopen carries `reopened_from`: the close it undid, whose summary names
   the rule when a rule closed it, or null when no close is on record.
   `mark_feedback_considered` sets `feedback_considered_at`. The
-  run procedure in `core.ts` drives both; the OpenRouter feedback review
+  run procedure in `core.ts` drives both; the AI-provider feedback review
   (above) reads and marks the same rows.
 - **Import prompt:** `import_knowledge` has a session split its own notes into a
   `homelab-services.json` fragment (mechanical host/port facts), `ai` proposals
@@ -425,9 +442,20 @@ never worked: it called `get_client` with an IP, but that tool takes a MAC.)
 All runtime config is env-driven, loaded once in `server/src/config.ts`
 (`loadConfig`) — fails fast if `MCP_SECRET` or `DASHBOARD_PASSWORD` is unset,
 if they're equal, if `TRUST_PROXY` is `true`, if only one of
-`UNIFI_HOST`/`UNIFI_API_KEY` is set, if `LOG_LEVEL` is invalid, or if any
-pre-merge variable in `REMOVED_ENV_VARS` is still set (the error names the
-replacement). `HOST` defaults to `127.0.0.1` (not `0.0.0.0`) — widen it
+`UNIFI_HOST`/`UNIFI_API_KEY` is set, if `LOG_LEVEL` is invalid, if the AI
+variables don't fit together (below), or if any pre-merge variable in
+`REMOVED_ENV_VARS` is still set (the error names the replacement).
+
+AI (`loadAiConfig`): `AI_PROVIDER` is `openrouter` (needs `AI_API_KEY`; `AI_MODEL`
+defaults to `anthropic/claude-haiku-5.5`, `AI_TIMEOUT_MS` to 60000; `AI_BASE_URL`
+is an error) or `litellm` (needs `AI_BASE_URL`, `http(s)://`, and `AI_MODEL`;
+`AI_API_KEY` optional; timeout 120000). Other `AI_*` without `AI_PROVIDER`, or
+any `OPENROUTER_*` with it, fails. With `AI_PROVIDER` unset, the deprecated
+`OPENROUTER_API_KEY`/`OPENROUTER_MODEL`/`OPENROUTER_TIMEOUT_MS` still configure
+OpenRouter exactly as before. Non-fatal problems go in `config.warnings`, which
+`start()` logs: the deprecated path, and a LiteLLM `http://` URL to a
+non-loopback host with a key. A later version moves `OPENROUTER_*` into
+`REMOVED_ENV_VARS`. `HOST` defaults to `127.0.0.1` (not `0.0.0.0`) — widen it
 deliberately, never as an accident; this is a LAN tool, never internet-facing.
 
 Auth (`server/src/auth/`, `server/src/api/auth.ts`):

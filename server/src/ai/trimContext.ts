@@ -1,6 +1,6 @@
 import type { AnalysisContext, PriorAnalysis } from '../mcp/context.js';
 
-// What the OpenRouter model is sent: the MCP bundle cut down, wrapped in tags
+// What the AI provider's model is sent: the MCP bundle cut down, wrapped in tags
 // that mark it as untrusted data (event text is attacker-influenced).
 
 const MESSAGE_MAX_CHARS = 500;

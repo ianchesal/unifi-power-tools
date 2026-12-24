@@ -3,7 +3,7 @@ import type { RegistryCandidate } from '../db/feedbackReviewsStore.js';
 import type { ProposalOp } from '../db/playbookStore.js';
 import { clean, issueText, unfence } from './verdictSchema.js';
 
-// The shape the OpenRouter model must answer a feedback review in, and its
+// The shape the AI provider's model must answer a feedback review in, and its
 // parser. Whether the ids it cites were sent is the caller's check.
 
 const MAX_ITEMS = 5;

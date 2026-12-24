@@ -171,57 +171,219 @@ describe('loadConfig', () => {
     });
   });
 
-  describe('AI analysis (OpenRouter)', () => {
+  describe('AI analysis', () => {
     beforeEach(() => {
-      for (const k of ['OPENROUTER_API_KEY', 'OPENROUTER_MODEL', 'OPENROUTER_TIMEOUT_MS']) {
-        delete process.env[k];
+      for (const k of Object.keys(process.env)) {
+        if (k.startsWith('AI_') || k.startsWith('OPENROUTER_')) delete process.env[k];
       }
     });
 
-    it('ai is null without OPENROUTER_API_KEY', () => {
-      expect(loadConfig().ai).toBeNull();
+    it('ai is null and nothing is warned with no AI variable set', () => {
+      const config = loadConfig();
+      expect(config.ai).toBeNull();
+      expect(config.warnings).toEqual([]);
     });
 
-    it('ai defaults model and timeout', () => {
-      process.env.OPENROUTER_API_KEY = 'sk-or-test';
-      expect(loadConfig().ai).toEqual({
-        apiKey: 'sk-or-test',
-        model: 'anthropic/claude-haiku-5.5',
-        timeoutMs: 60000,
-      });
-    });
-
-    it('OPENROUTER_MODEL and OPENROUTER_TIMEOUT_MS override', () => {
-      process.env.OPENROUTER_API_KEY = 'sk-or-test';
-      process.env.OPENROUTER_MODEL = 'example/other-model';
-      process.env.OPENROUTER_TIMEOUT_MS = '5000';
-      expect(loadConfig().ai).toEqual({
-        apiKey: 'sk-or-test',
-        model: 'example/other-model',
-        timeoutMs: 5000,
-      });
-    });
-
-    it.each([
-      ['OPENROUTER_MODEL', 'example/other-model'],
-      ['OPENROUTER_TIMEOUT_MS', '5000'],
-    ])('%s without the key fails', (name, value) => {
-      process.env[name] = value;
-      expect(() => loadConfig()).toThrow(new RegExp(`${name}.*OPENROUTER_API_KEY`));
-    });
-
-    it.each(['0', '-5', '5s', '0.5', 'abc', '1e3'])(
-      'OPENROUTER_TIMEOUT_MS=%s fails at startup',
+    it.each(['anthropic', 'OpenRouter', 'LITELLM', 'litellm-proxy'])(
+      'AI_PROVIDER=%s fails at startup',
       (value) => {
-        process.env.OPENROUTER_API_KEY = 'sk-or-test';
-        process.env.OPENROUTER_TIMEOUT_MS = value;
-        expect(() => loadConfig()).toThrow(/OPENROUTER_TIMEOUT_MS must be a positive integer/);
+        process.env.AI_PROVIDER = value;
+        expect(() => loadConfig()).toThrow(/AI_PROVIDER must be openrouter or litellm/);
       }
     );
 
-    it('blank key is treated as unset', () => {
-      process.env.OPENROUTER_API_KEY = '  ';
-      expect(loadConfig().ai).toBeNull();
+    it.each([
+      ['AI_API_KEY', 'sk-test'],
+      ['AI_BASE_URL', 'http://litellm:4000'],
+      ['AI_MODEL', 'some/model'],
+      ['AI_TIMEOUT_MS', '5000'],
+    ])('%s without AI_PROVIDER fails', (name, value) => {
+      process.env[name] = value;
+      expect(() => loadConfig()).toThrow(new RegExp(`${name} is set but AI_PROVIDER is not`));
+    });
+
+    it.each([
+      ['openrouter', 'OPENROUTER_API_KEY'],
+      ['openrouter', 'OPENROUTER_MODEL'],
+      ['litellm', 'OPENROUTER_TIMEOUT_MS'],
+      ['litellm', 'OPENROUTER_API_KEY'],
+    ])('AI_PROVIDER=%s with %s fails', (provider, name) => {
+      process.env.AI_PROVIDER = provider;
+      process.env.AI_API_KEY = 'sk-test';
+      process.env.AI_BASE_URL = 'http://localhost:4000';
+      process.env.AI_MODEL = 'm';
+      if (provider === 'openrouter') delete process.env.AI_BASE_URL;
+      process.env[name] = 'x';
+      expect(() => loadConfig()).toThrow(new RegExp(`${name} is deprecated`));
+    });
+
+    describe('AI_PROVIDER=openrouter', () => {
+      beforeEach(() => {
+        process.env.AI_PROVIDER = 'openrouter';
+      });
+
+      it('requires AI_API_KEY', () => {
+        expect(() => loadConfig()).toThrow(/AI_PROVIDER=openrouter requires AI_API_KEY/);
+        process.env.AI_API_KEY = '  ';
+        expect(() => loadConfig()).toThrow(/AI_API_KEY/);
+      });
+
+      it('defaults model and timeout, with no warning', () => {
+        process.env.AI_API_KEY = 'sk-or-test';
+        const config = loadConfig();
+        expect(config.ai).toEqual({
+          provider: 'openrouter',
+          apiKey: 'sk-or-test',
+          model: 'anthropic/claude-haiku-5.5',
+          timeoutMs: 60000,
+        });
+        expect(config.warnings).toEqual([]);
+      });
+
+      it('AI_MODEL and AI_TIMEOUT_MS override', () => {
+        process.env.AI_API_KEY = 'sk-or-test';
+        process.env.AI_MODEL = 'example/other-model';
+        process.env.AI_TIMEOUT_MS = '5000';
+        expect(loadConfig().ai).toMatchObject({ model: 'example/other-model', timeoutMs: 5000 });
+      });
+
+      it('AI_BASE_URL fails', () => {
+        process.env.AI_API_KEY = 'sk-or-test';
+        process.env.AI_BASE_URL = 'https://openrouter.ai/api/v1';
+        expect(() => loadConfig()).toThrow(/AI_BASE_URL is only used with AI_PROVIDER=litellm/);
+      });
+
+      it.each(['0', '-5', '5s', 'abc'])('AI_TIMEOUT_MS=%s fails', (value) => {
+        process.env.AI_API_KEY = 'sk-or-test';
+        process.env.AI_TIMEOUT_MS = value;
+        expect(() => loadConfig()).toThrow(/AI_TIMEOUT_MS must be a positive integer/);
+      });
+    });
+
+    describe('AI_PROVIDER=litellm', () => {
+      beforeEach(() => {
+        process.env.AI_PROVIDER = 'litellm';
+        process.env.AI_BASE_URL = 'https://litellm.example:4000/';
+        process.env.AI_MODEL = 'triage';
+      });
+
+      it('requires AI_BASE_URL', () => {
+        delete process.env.AI_BASE_URL;
+        expect(() => loadConfig()).toThrow(/AI_PROVIDER=litellm requires AI_BASE_URL/);
+      });
+
+      it('requires AI_MODEL', () => {
+        delete process.env.AI_MODEL;
+        expect(() => loadConfig()).toThrow(/AI_PROVIDER=litellm requires AI_MODEL/);
+      });
+
+      it.each(['litellm:4000', 'ftp://litellm.example', 'file:///etc/passwd', 'not a url'])(
+        'AI_BASE_URL=%s fails',
+        (value) => {
+          process.env.AI_BASE_URL = value;
+          expect(() => loadConfig()).toThrow(/AI_BASE_URL must be an http:\/\/ or https:\/\/ URL/);
+        }
+      );
+
+      it('the key is optional, the timeout defaults to 120000 and a trailing slash is dropped', () => {
+        const config = loadConfig();
+        expect(config.ai).toEqual({
+          provider: 'litellm',
+          baseUrl: 'https://litellm.example:4000',
+          apiKey: null,
+          model: 'triage',
+          timeoutMs: 120000,
+        });
+        expect(config.warnings).toEqual([]);
+      });
+
+      it('AI_API_KEY and AI_TIMEOUT_MS are read; a base path is kept', () => {
+        process.env.AI_API_KEY = 'sk-litellm';
+        process.env.AI_TIMEOUT_MS = '30000';
+        process.env.AI_BASE_URL = 'https://proxy.example/v1';
+        expect(loadConfig().ai).toMatchObject({
+          baseUrl: 'https://proxy.example/v1',
+          apiKey: 'sk-litellm',
+          timeoutMs: 30000,
+        });
+      });
+
+      it('warns that a key over http:// to a non-loopback host travels unencrypted', () => {
+        process.env.AI_BASE_URL = 'http://litellm.lan:4000';
+        process.env.AI_API_KEY = 'sk-litellm';
+        const { warnings } = loadConfig();
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toMatch(/http:\/\/ to litellm\.lan:4000.*unencrypted/);
+        expect(warnings[0]).not.toContain('sk-litellm');
+      });
+
+      it.each(['http://localhost:4000', 'http://127.0.0.1:4000', 'http://127.1.2.3', 'http://[::1]:4000'])(
+        'no http:// warning for loopback %s',
+        (url) => {
+          process.env.AI_BASE_URL = url;
+          process.env.AI_API_KEY = 'sk-litellm';
+          expect(loadConfig().warnings).toEqual([]);
+        }
+      );
+
+      it('no http:// warning without a key', () => {
+        process.env.AI_BASE_URL = 'http://litellm.lan:4000';
+        expect(loadConfig().warnings).toEqual([]);
+      });
+    });
+
+    describe('deprecated OPENROUTER_* variables', () => {
+      it('run OpenRouter as before, with one warning naming the AI_* replacements', () => {
+        process.env.OPENROUTER_API_KEY = 'sk-or-test';
+        const config = loadConfig();
+        expect(config.ai).toEqual({
+          provider: 'openrouter',
+          apiKey: 'sk-or-test',
+          model: 'anthropic/claude-haiku-5.5',
+          timeoutMs: 60000,
+        });
+        expect(config.warnings).toHaveLength(1);
+        const [warning] = config.warnings;
+        for (const name of ['AI_PROVIDER=openrouter', 'AI_API_KEY', 'AI_MODEL', 'AI_TIMEOUT_MS']) {
+          expect(warning).toContain(name);
+        }
+        expect(warning).toMatch(/deprecated and will stop working in a future version/);
+        expect(warning).not.toContain('sk-or-test');
+      });
+
+      it('OPENROUTER_MODEL and OPENROUTER_TIMEOUT_MS override', () => {
+        process.env.OPENROUTER_API_KEY = 'sk-or-test';
+        process.env.OPENROUTER_MODEL = 'example/other-model';
+        process.env.OPENROUTER_TIMEOUT_MS = '5000';
+        expect(loadConfig().ai).toEqual({
+          provider: 'openrouter',
+          apiKey: 'sk-or-test',
+          model: 'example/other-model',
+          timeoutMs: 5000,
+        });
+      });
+
+      it.each([
+        ['OPENROUTER_MODEL', 'example/other-model'],
+        ['OPENROUTER_TIMEOUT_MS', '5000'],
+      ])('%s without the key fails', (name, value) => {
+        process.env[name] = value;
+        expect(() => loadConfig()).toThrow(new RegExp(`${name}.*OPENROUTER_API_KEY`));
+      });
+
+      it.each(['0', '-5', '5s', '0.5', 'abc', '1e3'])(
+        'OPENROUTER_TIMEOUT_MS=%s fails at startup',
+        (value) => {
+          process.env.OPENROUTER_API_KEY = 'sk-or-test';
+          process.env.OPENROUTER_TIMEOUT_MS = value;
+          expect(() => loadConfig()).toThrow(/OPENROUTER_TIMEOUT_MS must be a positive integer/);
+        }
+      );
+
+      it('blank key is treated as unset', () => {
+        process.env.OPENROUTER_API_KEY = '  ';
+        expect(loadConfig().ai).toBeNull();
+      });
     });
   });
 });

@@ -1,4 +1,10 @@
+import type { AiProvider } from '../config.js';
 import { VERDICT_JSON_SCHEMA } from './verdictSchema.js';
+
+export const PROVIDER_NAMES: Record<AiProvider, string> = {
+  openrouter: 'OpenRouter',
+  litellm: 'LiteLLM',
+};
 
 // account: nothing will work until the operator fixes something. transient: try
 // later. invalid_output: this request's answer is unusable. reasoning_effort is
@@ -43,6 +49,7 @@ export const DEFAULT_OPTIONS: CallOptions = {
 };
 
 export interface AiClient {
+  provider: AiProvider;
   model: string;
   complete(system: string, user: string, opts?: CallOptions): Promise<Completion>;
 }

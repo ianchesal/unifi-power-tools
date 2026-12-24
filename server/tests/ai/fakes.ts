@@ -42,6 +42,7 @@ export function fakeClient(replies: Reply[]): AiClient & {
 } {
   const calls: { system: string; user: string; opts?: CallOptions }[] = [];
   return {
+    provider: 'openrouter',
     model: MODEL,
     calls,
     async complete(system, user, opts) {

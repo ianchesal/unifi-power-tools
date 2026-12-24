@@ -1,14 +1,19 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { createAiRunner } from '../ai/runner.js';
+import type { AiProvider } from '../config.js';
 import { getAnalysisRequest, totalAiCost } from '../db/analysisRequestsStore.js';
 import type { LensDb } from '../db/lensDb.js';
 
 const RunBody = z.strictObject({ request_id: z.number().int().positive().optional() });
 const FeedbackBody = z.strictObject({});
 
-// null when no OpenRouter key is configured.
-export type Ai = { runner: ReturnType<typeof createAiRunner>; model: string } | null;
+// null when no AI provider is configured.
+export type Ai = {
+  runner: ReturnType<typeof createAiRunner>;
+  model: string;
+  provider: AiProvider;
+} | null;
 
 export function createAiRouter(lensDb: LensDb, ai: Ai): Router {
   const router = Router();
@@ -16,6 +21,7 @@ export function createAiRouter(lensDb: LensDb, ai: Ai): Router {
   router.get('/ai/run', (_req, res) => {
     res.json({
       ai_enabled: ai !== null,
+      provider: ai?.provider ?? null,
       model: ai?.model ?? null,
       run: ai?.runner.status() ?? null,
       total_cost_usd: totalAiCost(lensDb),

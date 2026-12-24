@@ -10,7 +10,7 @@ against a UDM Pro). It does three jobs:
   traffic rules, port forwards and monitoring, as MCP tools.
 - **Triage.** Scheduled heuristics turn events into *findings*, code-driven
   rules close the mechanical ones, and the rest go to a Claude Code session over
-  MCP, or, if you [give the service an OpenRouter key](#ai-analysis-with-openrouter-optional),
+  MCP, or, if you [give the service an AI provider](#in-app-ai-analysis-optional),
   to a model it calls when you press a button. A decided finding is either
   closed, with the reason kept, or on a short **Needs attention** list that says
   what to do in the UniFi console.
@@ -300,7 +300,7 @@ names.
   **Accept**, **Edit & accept** (not for a retire) or **Reject** with an optional
   note. Above them, a line counts the decisions of yours no review has looked at
   yet, with a **Review feedback** button when an
-  [OpenRouter key](#ai-analysis-with-openrouter-optional) is set. Below them, the
+  [AI provider](#in-app-ai-analysis-optional) is set. Below them, the
   **Last feedback review** card shows what that review found: its summary,
   registry candidates for you to add to the services file, and any proposals it
   skipped, with the reason.
@@ -348,7 +348,7 @@ Your decisions on findings are the input:
 
 At the end of each triage run Claude reads the decisions it hasn't reviewed,
 proposes new entries, edits or retirements where one is warranted, and marks
-those decisions reviewed. With an OpenRouter key, **Review feedback** on the
+those decisions reviewed. With an AI provider set, **Review feedback** on the
 Playbook page does the same server-side (see
 [Feedback review](#feedback-review)). Both paths work and draw from the same
 unreviewed decisions. Nothing changes until you accept a proposal. Rules run
@@ -373,7 +373,7 @@ The prompt tells Claude not to write any file itself.
 ## Running triage
 
 Without an
-[OpenRouter key](#ai-analysis-with-openrouter-optional) the service has no LLM
+[AI provider](#in-app-ai-analysis-optional) the service has no LLM
 access of its own. A Claude Code session does the analysis
 over MCP, guided by a **triage playbook** the service serves: the run procedure,
 when to close and when to send a finding to Needs attention, which UniFi
@@ -413,11 +413,13 @@ picks up the MCP server from your Claude Code config (or pass `--mcp-config`).
 It expands the prompt's slash command the same way an interactive session does.
 This was checked with Claude Code 2.1.332.
 
-## AI analysis with OpenRouter (optional)
+## In-app AI analysis (optional)
 
-With an [OpenRouter](https://openrouter.ai) API key, the service can work the
-analysis queue itself. It is off unless you set the key, and nothing runs on a
-schedule: a run starts only when you press a button.
+With an AI provider configured, the service can work the analysis queue itself.
+The provider is either [OpenRouter](https://openrouter.ai) or a
+[LiteLLM](https://docs.litellm.ai) proxy you run. It is off unless you set
+`AI_PROVIDER`, and nothing runs on a schedule: a run starts only when you press
+a button.
 
 - **Analyze queue** (Today and `/admin`) takes up to 25 pending findings, highest
   severity first, one at a time. One run happens at a time.
@@ -430,7 +432,7 @@ the same [verdict guardrails](#verdict-guardrails) as a Claude Code verdict. A
 rejected verdict is not retried: queue runs skip that finding until new events
 arrive for it, and Today lists it so you can open it (**Analyze now** tries it
 again) or run Claude Code. An AI verdict shows who gave it (the model, or Claude
-Code) and any OpenRouter cost, and `/admin` shows the last run since the service
+Code) and any cost the provider reported, and `/admin` shows the last run since the service
 started and total spend. The server log has one line per analyzed request
 (outcome, model, cost) and a summary at the end of each run.
 
@@ -438,23 +440,36 @@ started and total spend. The server log has one line per analyzed request
   closes and reopens to the model and files its suggestions as pending
   proposals. See [Feedback review](#feedback-review).
 
-With the key set the dashboard no longer shows the triage command, but the MCP
-flow still works, with or without a key, including its review of your feedback.
+With a provider set the dashboard no longer shows the triage command, but the MCP
+flow still works either way, including its review of your feedback.
 
 ### Configuration
 
 | Variable | Default | Description |
 |---|---|---|
-| `OPENROUTER_API_KEY` | *(unset)* | Setting it turns the feature on. It is read from the environment only, never stored in the databases |
-| `OPENROUTER_MODEL` | `anthropic/claude-haiku-5.5` | Any OpenRouter model with a zero-data-retention endpoint that supports structured outputs. Name one model: a router such as `openrouter/auto` picks a different model per call, which defeats prompt caching and can pick reasoning models that run out of output tokens |
-| `OPENROUTER_TIMEOUT_MS` | `60000` | Timeout for each request to OpenRouter |
+| `AI_PROVIDER` | *(unset)* | `openrouter` or `litellm`, lowercase. Setting it turns the feature on; any other value fails startup |
+| `AI_API_KEY` | *(unset)* | Required for `openrouter`, optional for `litellm` (without it no `Authorization` header is sent). Read from the environment only, never stored in the databases |
+| `AI_BASE_URL` | *(unset)* | `litellm` only, and required there: the proxy's `http://` or `https://` URL, e.g. `http://litellm.internal:4000`. Requests go to `<AI_BASE_URL>/chat/completions`. Setting it with `openrouter` fails startup |
+| `AI_MODEL` | `anthropic/claude-haiku-5.5` for `openrouter`; required for `litellm` | For OpenRouter, any model with a zero-data-retention endpoint that supports structured outputs. Name one model: a router such as `openrouter/auto` picks a different model per call, which defeats prompt caching and can pick reasoning models that run out of output tokens. For LiteLLM, the model name your proxy serves |
+| `AI_TIMEOUT_MS` | `60000` (`openrouter`), `120000` (`litellm`) | Timeout for each request to the provider |
 
-Setting either of the last two without the key fails startup.
+Any other `AI_*` variable without `AI_PROVIDER` fails startup, as does any
+`OPENROUTER_*` variable with it. With `litellm`, an `http://` base URL to a host
+other than loopback, with a key set, logs a startup warning: the key and every
+prompt travel unencrypted. Redirects are never followed.
+
+**Deprecated:** `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` and
+`OPENROUTER_TIMEOUT_MS`. With `AI_PROVIDER` unset and `OPENROUTER_API_KEY` set,
+the service runs OpenRouter as before and logs a startup warning; setting either
+of the other two without the key fails startup. They will stop working in a
+future version: use `AI_PROVIDER=openrouter` with `AI_API_KEY`, `AI_MODEL` and
+`AI_TIMEOUT_MS`.
 
 ### What is sent, and to whom
 
-Each finding is sent on its own to OpenRouter, which passes it to the provider
-serving your model. An unusable answer is retried once, unless it was cut off at
+Each finding is sent on its own to the AI provider: OpenRouter passes it to the
+provider serving your model, and a LiteLLM proxy to whatever its model name
+routes to. An unusable answer is retried once, unless it was cut off at
 the 2500-token output limit: asking again would only be cut off again. A request
 contains:
 
@@ -473,15 +488,31 @@ client is on are left out. Event messages and signatures are sent as the gateway
 wrote them, so they can name WiFi networks, access points, firewall or IPS
 policies and admins.
 
-Every analysis request asks OpenRouter for zero-data-retention (ZDR) providers
-only.
+Every analysis request to OpenRouter asks for zero-data-retention (ZDR)
+providers only.
+
+### Using a LiteLLM proxy
+
+The service sends the proxy a plain OpenAI-compatible request: the same prompt,
+JSON schema and output-token caps as for OpenRouter, but no provider routing, no
+reasoning setting and no prompt-caching hint. Configure those, if you want them,
+on the proxy's model. The model must support strict `json_schema` structured
+outputs.
+
+**Data handling and cost reporting are your responsibility.** The service can't
+see where the proxy sends findings or what that provider keeps, so nothing
+equivalent to OpenRouter's ZDR request is made. Cost is read from the proxy's
+`x-litellm-response-cost` response header; when the header is missing or not a
+number the call is recorded as costing $0, so the spend shown on `/admin` is only
+as good as the proxy's pricing for your model. Verdicts and proposals record
+`litellm:<model>`, where the model is the one the proxy says answered.
 
 ### Feedback review
 
 **Review feedback** makes one call per press over the 20 oldest decisions no
 review has considered; press again if more remain. It shares the analysis lock,
 so only one AI job runs at a time. The call has the same settings as analysis:
-no tools, ZDR, a strict JSON schema. The request contains:
+no tools, ZDR on OpenRouter, a strict JSON schema. The request contains:
 
 - the review instructions and your active playbook entries, with shipped
   defaults marked;
@@ -623,8 +654,8 @@ invoke it directly as `/server:analyzing-findings`.
 | `POST /api/findings/:id/reanalyze` | Re-queue a `closed` or `attention` finding for AI analysis. |
 | `GET /api/analysis-requests` | Pending requests, or all of a finding's with `?findingId=`. |
 | `GET /api/queue` | AI queue stats, plus `undecided`: pending requests a queue run skips because the verdict was rejected and no events have arrived since. |
-| `GET /api/ai/run` | `{ ai_enabled, model, run, total_cost_usd }`: whether [OpenRouter analysis](#ai-analysis-with-openrouter-optional) is on, the current or last run, and total spend. |
-| `POST /api/ai/run` | Start a run over the queue (`{}`) or one request (`{ request_id }`). 202; 404 without a key, 409 if a run is going or the request isn't pending. |
+| `GET /api/ai/run` | `{ ai_enabled, provider, model, run, total_cost_usd }`: whether [in-app AI analysis](#in-app-ai-analysis-optional) is on (`provider` is `openrouter`, `litellm` or null), the current or last run, and total spend. |
+| `POST /api/ai/run` | Start a run over the queue (`{}`) or one request (`{ request_id }`). 202; 404 without an AI provider, 409 if a run is going or the request isn't pending. |
 | `POST /api/admin/backfill-rule-triage` | Re-checks every never-decided `triaging` finding against the auto-triage rules; returns `{ checked, closed, byRule }`. |
 | `GET /api/playbook` | `{ entries, registry }`: active entries first, then retired, plus the homelab registry. `is_default` marks an active entry that is still shipped default text; it is also true for every retired entry, so only active ones should be labelled. |
 | `GET /api/playbook/proposals` | Proposals, newest first (`status=pending\|accepted\|rejected`, optional), each with the findings cited as evidence (`missing_evidence_count` counts cited findings that no longer exist) and the entry it would change. |
@@ -676,9 +707,12 @@ every `POST`/`PUT` there must send `Content-Type: application/json` (a body of
 | `TRUSTED_ADMIN_NAMES` | no | *(none)* | Comma-separated admin display names (as they appear in UniFi's own audit log, e.g. `Ian C.`) that auto-dismiss `new_source_ip` findings which are entirely explained by that admin logging into the UniFi console. Empty by default — this rule never fires until configured |
 | `SAFE_SIGNATURE_PREFIXES` | no | `ET DROP,ET CINS,ET TOR,ET COMPROMISED,ET DSHIELD` | Comma-separated IDS/IPS signature prefixes (Emerging Threats' reputation/blocklist rule-family naming convention) that auto-dismiss a finding when every backing event is a blocked hit from one of these signature families. Prefixes are matched via SQL `LIKE` (case-insensitive; a configured prefix containing `%` or `_` acts as a wildcard) — keep entries specific |
 | `HOMELAB_SERVICES_PATH` | no | `./data/homelab-services.json` | Path to a local, never-committed JSON file mapping LAN host IPs to the services running on them (e.g. a homelab server's Docker containers — see `server/homelab-services.example.json` for the shape). Analysis context labels event destinations that match an entry (e.g. `192.0.2.10:8989` → `sonarr`) instead of leaving them as bare IP:port. Missing file is a no-op — this enrichment is entirely optional |
-| `OPENROUTER_API_KEY` | no | *(unset)* | Turns on [AI analysis with OpenRouter](#ai-analysis-with-openrouter-optional) |
-| `OPENROUTER_MODEL` | no | `anthropic/claude-haiku-5.5` | The model it uses. Needs the key |
-| `OPENROUTER_TIMEOUT_MS` | no | `60000` | Per-request timeout for OpenRouter, in milliseconds (a positive integer). Needs the key |
+| `AI_PROVIDER` | no | *(unset)* | `openrouter` or `litellm`: turns on [in-app AI analysis](#in-app-ai-analysis-optional). LiteLLM data handling and cost reporting are the operator's responsibility: see [Using a LiteLLM proxy](#using-a-litellm-proxy) |
+| `AI_API_KEY` | with `openrouter` | *(unset)* | The provider's API key. Optional for `litellm` |
+| `AI_BASE_URL` | with `litellm` | *(unset)* | The LiteLLM proxy's `http://` or `https://` URL. Rejected with `openrouter` |
+| `AI_MODEL` | with `litellm` | `anthropic/claude-haiku-5.5` (`openrouter`) | The model it uses |
+| `AI_TIMEOUT_MS` | no | `60000` (`openrouter`), `120000` (`litellm`) | Per-request timeout, in milliseconds (a positive integer) |
+| `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `OPENROUTER_TIMEOUT_MS` | no | *(unset)* | **Deprecated**, read only when `AI_PROVIDER` is unset, with a startup warning. Use the `AI_*` variables with `AI_PROVIDER=openrouter`. |
 | `LOG_LEVEL` | no | `info` | `error` \| `warn` \| `info` \| `debug` |
 
 Removed in 2.0.0, and rejected at startup with the replacement named:

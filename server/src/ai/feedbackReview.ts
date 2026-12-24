@@ -128,7 +128,7 @@ export async function reviewFeedback(deps: AiDeps, nowIso: () => string): Promis
     usage.cost_usd += u.cost_usd;
   };
   const rowsSent = input.rows.length;
-  let model = `openrouter:${client.model}`;
+  let model = `${client.provider}:${client.model}`;
 
   const log = (created: number, skipped: number, error: string | null) =>
     logger.info(
@@ -156,7 +156,7 @@ export async function reviewFeedback(deps: AiDeps, nowIso: () => string): Promis
       }
       addUsage(completion.usage);
       // The provider names the answering model: it is stored and logged, so redacted.
-      model = `openrouter:${redact(completion.model)}`;
+      model = `${client.provider}:${redact(completion.model)}`;
       answer = parseFeedbackReview(completion.content);
       if (answer.ok) break;
     }
