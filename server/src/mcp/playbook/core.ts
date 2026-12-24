@@ -270,7 +270,7 @@ const FEEDBACK_FIELDS = `Your answer has:
   - \`rationale\`: why the operator's decisions support it (for a \`retire\`, why the entry should go), at most 500 characters.
   - \`finding_ids\` and \`history_ids\`: the rows it is based on, only ids from the block.
 - \`registry_candidates\`: at most 5, each with \`host\` (at most 120 characters), \`port\` (null when there is no single port), \`service\` (at most 120 characters) and \`why\` (at most 300 characters).
-- \`summary\`: one or two lines for the operator, at most 300 characters.
+- \`summary\`: one or two lines for the operator, at most 300 characters. When a rule closed something wrongly and no playbook change would help, say here "consider narrowing rule X", naming the rule.
 
 A proposal whose \`title\` or \`body\` is over its limit is not filed. Other longer text is cut off at these limits.`;
 

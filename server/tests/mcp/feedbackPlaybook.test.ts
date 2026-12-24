@@ -116,6 +116,11 @@ describe('feedback review playbook', () => {
     expect(FEEDBACK_REVIEW_CORE).toMatch(/over its limit is not filed/);
   });
 
+  it('puts rule-narrowing advice with no proposal in the summary, outside the shared rules', () => {
+    expect(FEEDBACK_REVIEW_CORE).toMatch(/`summary`[^\n]*no playbook change would help, say here "consider narrowing rule X"/);
+    expect(SUGGESTION_RULES).not.toMatch(/no playbook change would help/);
+  });
+
   it('tells a retire to send empty text and give its reason in the rationale', () => {
     expect(FEEDBACK_REVIEW_CORE).toMatch(/For a `retire`, send an empty `title` and `body`/);
     expect(FEEDBACK_REVIEW_CORE).toMatch(/`rationale`[^\n]*for a `retire`, why the entry should go/);
