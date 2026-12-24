@@ -1,13 +1,17 @@
 import { Link } from 'react-router';
 import { useState } from 'react';
+import { MessageSquareText } from 'lucide-react';
 import { postJson } from '@/api';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { relativeTime } from '@/format';
 import { ENTITY_LABEL } from '@/findings/entity';
-import type { PlaybookProposal } from '@/types';
+import { analyzerLabel } from '@/findings/labels';
+import { useAiRun } from '@/lib/aiRun';
+import type { FeedbackReview, PlaybookProposal } from '@/types';
 import { EntryFormDialog } from './EntryFormDialog';
+import { FeedbackReviewCard } from './FeedbackReviewCard';
 import { NoteDialog } from './NoteDialog';
 import { ProposalChange } from './ProposalChange';
 import { OP_LABELS, PROPOSER_LABELS, isAcceptable, useAction } from './shared';
@@ -29,7 +33,10 @@ function ProposalCard({ proposal, reload }: { proposal: PlaybookProposal; reload
           <Badge variant="secondary">{OP_LABELS[proposal.op]}</Badge>
           {proposal.entry_id !== null && <span className="text-muted-foreground">entry #{proposal.entry_id}</span>}
         </CardTitle>
-        <CardDescription>proposed by {PROPOSER_LABELS[proposal.proposed_by]}</CardDescription>
+        <CardDescription>
+          proposed by {PROPOSER_LABELS[proposal.proposed_by]}
+          {proposal.proposed_via && ` (${analyzerLabel(proposal.proposed_via)})`}
+        </CardDescription>
         <CardAction className="text-xs text-muted-foreground" title={proposal.created_at}>
           {relativeTime(proposal.created_at)}
         </CardAction>
@@ -106,13 +113,44 @@ function ProposalCard({ proposal, reload }: { proposal: PlaybookProposal; reload
   );
 }
 
-export function ProposalsTab({ pending, reload }: { pending: PlaybookProposal[]; reload: () => void }) {
-  if (pending.length === 0) return <p className="py-10 text-center text-sm text-muted-foreground">No proposals waiting.</p>;
+// How many of the operator's closes and reopens no review has considered yet,
+// and the way to have them reviewed.
+function FeedbackLine({ unreviewed }: { unreviewed: number }) {
+  const { info, startFeedback } = useAiRun();
+  if (unreviewed === 0) return null;
+  const text = `${unreviewed} of your decisions ${unreviewed === 1 ? "hasn't" : "haven't"} been reviewed`;
+  if (!info?.ai_enabled) return <p className="text-sm text-muted-foreground">{text} — run the Claude Code triage to review them.</p>;
+  const running = info.run?.state === 'running';
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="text-sm text-muted-foreground">{text}</p>
+      <Button size="sm" variant="outline" disabled={running} onClick={() => startFeedback()}>
+        <MessageSquareText />
+        Review feedback
+      </Button>
+    </div>
+  );
+}
+
+export function ProposalsTab({
+  pending,
+  unreviewed,
+  lastReview,
+  reload,
+}: {
+  pending: PlaybookProposal[];
+  unreviewed: number;
+  lastReview: FeedbackReview | null;
+  reload: () => void;
+}) {
   return (
     <div className="grid gap-4">
+      <FeedbackLine unreviewed={unreviewed} />
+      {pending.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">No proposals waiting.</p>}
       {pending.map((p) => (
         <ProposalCard key={p.id} proposal={p} reload={reload} />
       ))}
+      {lastReview && <FeedbackReviewCard review={lastReview} />}
     </div>
   );
 }

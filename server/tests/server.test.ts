@@ -135,7 +135,22 @@ describe('createApp /api/playbook', () => {
     const agent = await loginAgent(createApp(deps(), baseConfig));
     const res = await agent.get('/api/playbook');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ entries: [], registry: {} });
+    expect(res.body).toEqual({
+      entries: [],
+      registry: {},
+      unreviewed_feedback: 0,
+      last_feedback_review: null,
+    });
+  });
+});
+
+describe('createApp /api/ai/feedback-review', () => {
+  it('needs a session and a JSON body', async () => {
+    const app = createApp(deps(), baseConfig);
+    expect((await request(app).post('/api/ai/feedback-review').send({})).status).toBe(401);
+    const agent = await loginAgent(app);
+    const form = await agent.post('/api/ai/feedback-review').type('form').send('x=1');
+    expect(form.status).toBe(415);
   });
 });
 

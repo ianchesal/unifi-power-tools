@@ -480,3 +480,15 @@ describe('operatorBackedEntryIds', () => {
     });
   });
 });
+
+describe('proposed_via', () => {
+  it('stores what a proposal was made through, null when not given', () => {
+    const db = openLensDb(':memory:');
+    const via = createProposal(db, { ...addInput(), proposed_via: 'openrouter:m' }, T0);
+    const without = createProposal(db, addInput(), T1);
+    expect(via.proposed_via).toBe('openrouter:m');
+    expect(without.proposed_via).toBeNull();
+    expect(listProposals(db).map((p) => p.proposed_via)).toEqual([null, 'openrouter:m']);
+    db.close();
+  });
+});

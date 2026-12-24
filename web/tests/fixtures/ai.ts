@@ -21,6 +21,7 @@ export function makeRun(over: Partial<RunStatus> = {}): RunStatus {
     ineligible: 0,
     cost_usd: 0,
     first_error: null,
+    feedback: null,
     ...over,
   };
 }

@@ -207,6 +207,31 @@ const MIGRATIONS: { version: number; sql: string }[] = [
       ALTER TABLE analysis_requests ADD COLUMN rejected_at TEXT;
     `,
   },
+  {
+    // AI feedback review: a record of each run, and what made each proposal.
+    version: 8,
+    sql: `
+      CREATE TABLE ai_feedback_reviews (
+        id INTEGER PRIMARY KEY,
+        started_at TEXT NOT NULL,
+        finished_at TEXT NOT NULL,
+        model TEXT NOT NULL,
+        rows_sent INTEGER NOT NULL,
+        proposals_created INTEGER NOT NULL,
+        proposals_skipped INTEGER NOT NULL,
+        tokens_in INTEGER NOT NULL DEFAULT 0,
+        tokens_cached INTEGER NOT NULL DEFAULT 0,
+        tokens_out INTEGER NOT NULL DEFAULT 0,
+        cost_usd REAL NOT NULL DEFAULT 0,
+        summary TEXT,
+        registry_candidates TEXT NOT NULL DEFAULT '[]',
+        skipped TEXT NOT NULL DEFAULT '[]',
+        error TEXT,
+        error_kind TEXT
+      );
+      ALTER TABLE playbook_proposals ADD COLUMN proposed_via TEXT;
+    `,
+  },
 ];
 
 export function openLensDb(path: string): LensDb {

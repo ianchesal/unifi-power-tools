@@ -1,10 +1,21 @@
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OpenRouterError } from '../../src/ai/openrouterClient.js';
+import { applyTrigger } from '../../src/analysis/findings.js';
+import { humanClose } from '../../src/analysis/pipeline.js';
 import { recordAiVerdict } from '../../src/db/analysisRequestsStore.js';
+import { upsertFinding } from '../../src/db/findingsStore.js';
+import type { LensDb } from '../../src/db/lensDb.js';
 import type { Logger } from '../../src/logger.js';
 import { type AppDeps, createApp } from '../../src/server.js';
-import { completion, fakeClient, queuedFor, silentLogger, verdictJson } from '../ai/fakes.js';
+import {
+  completion,
+  FIRST_SEEN,
+  fakeClient,
+  queuedFor,
+  silentLogger,
+  verdictJson,
+} from '../ai/fakes.js';
 import { appDeps, baseConfig, loginAgent } from '../helpers.js';
 
 const KEY = 'sk-or-test-0123456789';
@@ -192,5 +203,112 @@ describe('/api/ai/run', () => {
     ]);
     expect(logger.errors.length).toBeGreaterThan(0);
     for (const text of [...bodies, logged]) expect(text).not.toContain('sk-or-test');
+  });
+});
+
+function humanClosed(lensDb: LensDb, address: string) {
+  const finding = upsertFinding(lensDb, {
+    ...applyTrigger(null, 'new_source_ip', FIRST_SEEN, 'source_ip', address),
+    status: 'attention',
+  });
+  humanClose(lensDb, finding.id as number, 'not_concern', 'my backup host', FIRST_SEEN);
+}
+
+const reviewed = () =>
+  completion(
+    JSON.stringify({
+      observations: 'One decision.',
+      proposals: [],
+      registry_candidates: [],
+      summary: 'Nothing to change.',
+    }),
+    0.001
+  );
+
+describe('POST /api/ai/feedback-review', () => {
+  it('AI off is 404', async () => {
+    const { deps, agent } = await setup({}, baseConfig);
+    humanClosed(deps.lensDb, '198.51.100.9');
+    const res = await agent.post('/api/ai/feedback-review').send({});
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: 'AI analysis is not configured' });
+  });
+
+  it('no unreviewed rows is 422', async () => {
+    const { agent } = await setup();
+    const res = await agent.post('/api/ai/feedback-review').send({});
+    expect(res.status).toBe(422);
+    expect(res.body).toEqual({ error: 'no feedback to review' });
+    expect((await agent.get('/api/ai/run')).body.run).toMatchObject({ kind: null });
+  });
+
+  it('is 202, then GET shows the finished review', async () => {
+    const { deps, agent } = await setup({ aiClient: fakeClient([reviewed]) });
+    humanClosed(deps.lensDb, '198.51.100.9');
+
+    const posted = await agent.post('/api/ai/feedback-review').send({});
+    expect(posted.status).toBe(202);
+    expect(posted.body).toMatchObject({ state: 'running', kind: 'feedback', total: 1 });
+
+    const res = await finishedRun(agent);
+    expect(res.body).toMatchObject({
+      total_cost_usd: 0.001,
+      run: {
+        kind: 'feedback',
+        done: 1,
+        failed: 0,
+        feedback: { rows_sent: 1, proposals_created: 0, proposals_skipped: 0 },
+      },
+    });
+    expect((await agent.post('/api/ai/feedback-review').send({})).status).toBe(422);
+  });
+
+  it('is 409 while an analysis run is in progress, and blocks one in turn', async () => {
+    const { client, release } = heldClient();
+    const { deps, agent } = await setup({ aiClient: client });
+    queuedFor(deps.lensDb, '198.51.100.1');
+    humanClosed(deps.lensDb, '198.51.100.9');
+
+    expect((await agent.post('/api/ai/run').send({})).status).toBe(202);
+    const review = await agent.post('/api/ai/feedback-review').send({});
+    expect(review.status).toBe(409);
+    expect(review.body).toEqual({ error: 'a run is already in progress' });
+    release();
+    await finishedRun(agent);
+  });
+
+  it('a running review makes POST /api/ai/run 409', async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const client = fakeClient([
+      async () => {
+        await held;
+        return reviewed();
+      },
+    ]);
+    const { deps, agent } = await setup({ aiClient: client });
+    queuedFor(deps.lensDb, '198.51.100.1');
+    humanClosed(deps.lensDb, '198.51.100.9');
+
+    expect((await agent.post('/api/ai/feedback-review').send({})).status).toBe(202);
+    const run = await agent.post('/api/ai/run').send({});
+    expect(run.status).toBe(409);
+    expect(run.body).toEqual({ error: 'a run is already in progress' });
+    const again = await agent.post('/api/ai/feedback-review').send({});
+    expect(again.status).toBe(409);
+    release();
+    await finishedRun(agent);
+  });
+
+  it.each([{ limit: 5 }, [[]], { request_id: 1 }])('body %j is 400 and starts nothing', async (body) => {
+    const { deps, agent } = await setup();
+    humanClosed(deps.lensDb, '198.51.100.9');
+
+    const res = await agent.post('/api/ai/feedback-review').send(body);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: 'body must be {}' });
+    expect((await agent.get('/api/ai/run')).body.run).toMatchObject({ kind: null });
   });
 });

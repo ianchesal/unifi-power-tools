@@ -78,6 +78,28 @@ describe('openLensDb', () => {
     db.close();
   });
 
+  it('migration 8 leaves proposed_via null on existing proposals', () => {
+    const path = join(mkdtempSync(join(tmpdir(), 'lens-mig8-')), 'lens.db');
+    openLensDb(path).close();
+    // Take the database back to version 7.
+    const raw = new DatabaseSync(path);
+    raw.exec(`
+      DROP TABLE ai_feedback_reviews;
+      ALTER TABLE playbook_proposals DROP COLUMN proposed_via;
+      DELETE FROM schema_migrations WHERE version = 8;
+      INSERT INTO playbook_proposals
+        (op, title, body, rationale, evidence, status, proposed_by, created_at)
+        VALUES ('add', 't', 'b', 'r', '{}', 'pending', 'ai', 'a');
+    `);
+    raw.close();
+    const db = openLensDb(path);
+    expect(db.conn.prepare('SELECT proposed_via FROM playbook_proposals').get()).toEqual({
+      proposed_via: null,
+    });
+    expect(db.conn.prepare('SELECT COUNT(*) as n FROM ai_feedback_reviews').get()).toEqual({ n: 0 });
+    db.close();
+  });
+
   it('gives analysis_requests a source column defaulting to ai', () => {
     const db = openLensDb(':memory:');
     db.conn

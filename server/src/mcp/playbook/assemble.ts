@@ -1,6 +1,6 @@
 import type { LensDb } from '../../db/lensDb.js';
 import { listEntries, operatorBackedEntryIds, type PlaybookEntry } from '../../db/playbookStore.js';
-import { CORE_PLAYBOOK, VERDICT_CORE } from './core.js';
+import { CORE_PLAYBOOK, FEEDBACK_REVIEW_CORE, VERDICT_CORE } from './core.js';
 
 export type SiteEntry = Pick<PlaybookEntry, 'id' | 'title' | 'body'> & {
   // Still shipped default text: not enough to close unblocked traffic.
@@ -71,4 +71,28 @@ export function assembleVerdictPlaybook(opts: PlaybookOptions): string {
     trustedAdminsSection(opts.trustedAdminNames),
     siteKnowledgeSection(opts.entries),
   ].join('\n\n');
+}
+
+const FEEDBACK_ENTRIES_INTRO =
+  'The active entries. An `edit` or `retire` names one of these ids in `entry_id`. Entries marked (default) are shipped defaults the operator has not written or changed.';
+
+const FEEDBACK_NO_ENTRIES = `## Site knowledge
+
+No site entries are active on this install yet, so every proposal is an \`add\`.`;
+
+// The system prompt for the one-call feedback review (OpenRouter): the job, the
+// shared suggestion rules, then the active entries. Existing proposals are not
+// here: they go in the user's untrusted block.
+export function assembleFeedbackPlaybook(args: {
+  entries: PlaybookEntry[];
+  defaultEntryIds: Set<number>;
+}): string {
+  if (args.entries.length === 0) return [FEEDBACK_REVIEW_CORE, FEEDBACK_NO_ENTRIES].join('\n\n');
+  const blocks = args.entries.map(
+    (e) =>
+      `### [${e.id}] ${e.title}${args.defaultEntryIds.has(e.id) ? ' (default)' : ''}\n\n${e.body}`
+  );
+  return [FEEDBACK_REVIEW_CORE, '## Site knowledge', FEEDBACK_ENTRIES_INTRO, ...blocks].join(
+    '\n\n'
+  );
 }

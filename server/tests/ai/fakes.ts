@@ -1,5 +1,5 @@
 import type { AiDeps } from '../../src/ai/analyzeRequest.js';
-import type { Completion, OpenRouterClient } from '../../src/ai/openrouterClient.js';
+import type { CallOptions, Completion, OpenRouterClient } from '../../src/ai/openrouterClient.js';
 import { applyTrigger } from '../../src/analysis/findings.js';
 import { queueForAnalysis } from '../../src/analysis/pipeline.js';
 import type { AnalysisRequestRow } from '../../src/db/analysisRequestsStore.js';
@@ -38,14 +38,14 @@ type Reply = (system: string, user: string) => Completion | Promise<Completion>;
 
 // Replies are used in order; the last one repeats.
 export function fakeClient(replies: Reply[]): OpenRouterClient & {
-  calls: { system: string; user: string }[];
+  calls: { system: string; user: string; opts?: CallOptions }[];
 } {
-  const calls: { system: string; user: string }[] = [];
+  const calls: { system: string; user: string; opts?: CallOptions }[] = [];
   return {
     model: MODEL,
     calls,
-    async complete(system, user) {
-      calls.push({ system, user });
+    async complete(system, user, opts) {
+      calls.push({ system, user, opts });
       const reply = replies.length > 1 ? replies.shift() : replies[0];
       if (!reply) throw new Error('no reply scripted');
       return reply(system, user);

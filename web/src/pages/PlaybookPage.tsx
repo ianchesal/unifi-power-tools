@@ -57,7 +57,12 @@ export function PlaybookPage() {
               <TabsTrigger value="registry">Registry</TabsTrigger>
             </TabsList>
             <TabsContent value="proposals">
-              <ProposalsTab pending={pending} reload={refresh} />
+              <ProposalsTab
+                pending={pending}
+                unreviewed={playbook.unreviewed_feedback}
+                lastReview={playbook.last_feedback_review}
+                reload={refresh}
+              />
             </TabsContent>
             <TabsContent value="entries">
               <EntriesTab entries={playbook.entries} linkedId={linkedId} reload={refresh} />

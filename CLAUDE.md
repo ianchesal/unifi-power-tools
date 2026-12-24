@@ -126,8 +126,10 @@ ad blockers filter it.
   `analysis_requests` (the Claude Code handoff queue), plus `seen_clients`
   (first-seen tracking for client findings, below), `finding_history`
   (the per-finding audit trail, written by `pipeline.ts`), `meta` (the
-  session-signing secret) and the playbook
-  tables `playbook_entries`, `playbook_proposals` and `playbook_defaults_seen`.
+  session-signing secret), `ai_feedback_reviews` (one row per OpenRouter
+  feedback review: cost, summary, registry candidates, skipped proposals) and
+  the playbook tables `playbook_entries`, `playbook_proposals` and
+  `playbook_defaults_seen`.
 
 ### Analysis engine (`server/src/analysis/`)
 
@@ -276,6 +278,23 @@ Optional: `config.ai` is null without `OPENROUTER_API_KEY`. Design:
   rejection is sticky: later failures keep it, and queue runs skip the request
   (`undecided` in `/api/queue`) until an event for its entity arrives after
   `rejected_at`, which is the context-build time, not the failure time. A rejected verdict is never retried with its error fed back.
+- **Feedback review** (`feedbackReview.ts`, `POST /api/ai/feedback-review`, the
+  Playbook page's **Review feedback**): one call over the 20 oldest unreviewed
+  feedback rows, under the same one-job lock as runs (409 when busy, 422 with
+  nothing to review). The system prompt carries the active playbook entries
+  (defaults marked ` (default)`). The `<untrusted_feedback>` block carries, per
+  row, its kind, time and note, the finding's key, status and triggers, the
+  close a reopen undid, and the latest AI verdict's summary and recommended
+  action; the finding's events over the 14 days before the decision (totals by
+  action, top destination ports and IPs, top 5 counterparts, top client names
+  and MACs, first and last event times); and pending and recently rejected
+  proposals. Never event messages, raw CEF, firewall rules, client networks or
+  `TRUSTED_ADMIN_NAMES`. At most 5 proposals and 5 registry candidates, strings
+  capped (a proposal over its title or body cap is skipped, not cut, in
+  `feedbackSchema.ts`, never the store), `max_tokens` 4000. It only creates
+  pending `ai` proposals (with `proposed_via`), skipping invalid or repeated ones with a reason, marks the
+  sent rows, and records an `ai_feedback_reviews` row; a failed call marks
+  nothing. The prompt (`FEEDBACK_REVIEW_CORE` in `core.ts`) names no tool.
 - **The key never leaves `config`** except as the client's `Authorization`
   header: not in either database, a response, a log line or an error message.
 
@@ -292,8 +311,9 @@ Operator-approved entries about this network, learned through proposals.
   rejected, as is an `ai` edit whose text matches the entry: accepting that would
   make default text operator-backed while the page shows two identical columns.
   `humanChange` records a dashboard change as a proposal and accepts it at once,
-  so the proposal table is the change log. MCP can only create pending `ai`
-  proposals. Outside seeding (which accepts a new default's `add` and rejects a
+  so the proposal table is the change log. MCP and the feedback review can only
+  create pending `ai` proposals; `proposed_via` is `openrouter:<model>` for the
+  review's and NULL otherwise. Outside seeding (which accepts a new default's `add` and rejects a
   superseded default update), only REST (`api/playbook.ts`) accepts or rejects:
   every write there requires a JSON body so a cross-site request can't make one,
   and the accept body is strict, so a misspelled field is a 400.
@@ -316,7 +336,8 @@ Operator-approved entries about this network, learned through proposals.
   rows. A reopen carries `reopened_from`: the close it undid, whose summary names
   the rule when a rule closed it, or null when no close is on record.
   `mark_feedback_considered` sets `feedback_considered_at`. The
-  run procedure in `core.ts` drives both.
+  run procedure in `core.ts` drives both; the OpenRouter feedback review
+  (above) reads and marks the same rows.
 - **Import prompt:** `import_knowledge` has a session split its own notes into a
   `homelab-services.json` fragment (mechanical host/port facts), `ai` proposals
   (judgment calls) and a stale list. It writes no files.

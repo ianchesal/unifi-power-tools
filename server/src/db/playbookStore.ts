@@ -35,6 +35,8 @@ export interface PlaybookProposal {
   evidence: Evidence;
   status: ProposalStatus;
   proposed_by: ProposedBy;
+  // What made an AI proposal, e.g. openrouter:<model>; null when not recorded.
+  proposed_via: string | null;
   created_at: string;
   decided_at: string | null;
   decision_note: string | null;
@@ -128,6 +130,7 @@ export function createProposal(
     rationale: string;
     evidence: Evidence;
     proposed_by: ProposedBy;
+    proposed_via?: string | null;
   },
   nowIso: string
 ): PlaybookProposal {
@@ -155,8 +158,9 @@ export function createProposal(
   const row = db.conn
     .prepare(
       `INSERT INTO playbook_proposals
-         (op, entry_id, title, body, rationale, evidence, status, proposed_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?) RETURNING *`
+         (op, entry_id, title, body, rationale, evidence, status, proposed_by, proposed_via,
+          created_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?) RETURNING *`
     )
     .get(
       p.op,
@@ -166,6 +170,7 @@ export function createProposal(
       p.rationale,
       JSON.stringify(p.evidence),
       p.proposed_by,
+      p.proposed_via ?? null,
       nowIso
     );
   return toProposal(row as unknown as ProposalRow);

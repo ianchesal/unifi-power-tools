@@ -499,6 +499,63 @@ export function entityEventBounds(
   return row.first && row.last ? { first: row.first, last: row.last } : null;
 }
 
+// The entity's first and last event in [sinceIso, untilIso), the window
+// entityActivitySummary counts; null with no events.
+export function entityWindowBounds(
+  db: EventsDb,
+  entityType: Finding['entity_type'],
+  entityKey: string,
+  sinceIso: string,
+  untilIso: string
+): { first: string | null; last: string | null } {
+  const where = anyEntityWhere(entityType, entityKey);
+  return db.conn
+    .prepare(
+      `SELECT MIN(received_at) AS first, MAX(received_at) AS last FROM events
+       WHERE ${where.sql} AND received_at >= ? AND received_at < ?`
+    )
+    .get(...where.params, sinceIso, untilIso) as { first: string | null; last: string | null };
+}
+
+// The LAN clients on the entity's events in [sinceIso, untilIso), top 5 by
+// count, each with its latest name in the window. A source IP's clients are
+// the hosts it reached (dest columns); a signature's or client's are the
+// sources. Rows without a MAC are left out.
+export function entityClientCounts(
+  db: EventsDb,
+  entityType: Finding['entity_type'],
+  entityKey: string,
+  sinceIso: string,
+  untilIso: string
+): { name: string | null; mac: string; count: number }[] {
+  const where = anyEntityWhere(entityType, entityKey);
+  const [macCol, nameCol] =
+    entityType === 'source_ip'
+      ? ['dest_client_mac', 'dest_client_name']
+      : ['source_client_mac', 'source_client_name'];
+  const base = `${where.sql} AND received_at >= ? AND received_at < ?
+    AND ${macCol} IS NOT NULL AND ${macCol} != ''`;
+  const params = [...where.params, sinceIso, untilIso];
+  const counts = db.conn
+    .prepare(
+      `SELECT ${macCol} AS mac, COUNT(*) AS count FROM events WHERE ${base}
+       GROUP BY ${macCol} ORDER BY count DESC, mac ASC LIMIT ?`
+    )
+    .all(...params, SUMMARY_TOP_N) as { mac: string; count: number }[];
+  if (counts.length === 0) return [];
+  // SQLite's bare-column rule: the name comes from the row with MAX(received_at).
+  const names = db.conn
+    .prepare(
+      `SELECT ${macCol} AS mac, ${nameCol} AS name, MAX(received_at) AS latest FROM events
+       WHERE ${base} AND ${nameCol} IS NOT NULL AND ${nameCol} != ''
+         AND ${macCol} IN (${counts.map(() => '?').join(', ')})
+       GROUP BY ${macCol}`
+    )
+    .all(...params, ...counts.map((c) => c.mac)) as { mac: string; name: string }[];
+  const nameOf = new Map(names.map((n) => [n.mac, n.name]));
+  return counts.map((c) => ({ name: nameOf.get(c.mac) ?? null, mac: c.mac, count: c.count }));
+}
+
 export interface EntityDay {
   // 0 is the 24h ending at untilIso, 1 the 24h before that, and so on.
   day: number;

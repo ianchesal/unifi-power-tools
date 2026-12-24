@@ -177,10 +177,34 @@ export interface HomelabHost {
   wanExposed?: boolean;
 }
 
+// The latest AI review of the operator's feedback (ai_feedback_reviews).
+export interface FeedbackReview {
+  id: number;
+  started_at: string;
+  finished_at: string;
+  model: string;
+  rows_sent: number;
+  proposals_created: number;
+  proposals_skipped: number;
+  tokens_in: number;
+  tokens_cached: number;
+  tokens_out: number;
+  cost_usd: number;
+  summary: string | null;
+  // Registry facts the operator adds to the services file by hand.
+  registry_candidates: { host: string; port: number | null; service: string; why: string }[];
+  skipped: { op: ProposalOp; entry_id: number | null; title: string; body: string; rationale: string; reason: string }[];
+  error: string | null;
+  error_kind: string | null;
+}
+
 export interface Playbook {
   // Active entries first, then retired.
   entries: PlaybookEntry[];
   registry: Record<string, HomelabHost>;
+  // Human close/reopen history rows no review has considered yet.
+  unreviewed_feedback: number;
+  last_feedback_review: FeedbackReview | null;
 }
 
 export interface EvidenceFinding {
@@ -208,12 +232,14 @@ export interface PlaybookProposal {
   missing_evidence_count: number;
   // The entry an edit or retire acts on, as it is now; null for an add.
   current: { title: string; body: string; status: PlaybookEntry['status'] } | null;
+  // openrouter:<model> for a proposal filed by a feedback review, else null.
+  proposed_via: string | null;
 }
 
 // GET /api/ai/run: server-side AI analysis, off without an OpenRouter key.
 export interface RunStatus {
   state: 'idle' | 'running';
-  kind: 'queue' | 'single' | null;
+  kind: 'queue' | 'single' | 'feedback' | null;
   request_id: number | null;
   started_at: string | null;
   finished_at: string | null;
@@ -227,6 +253,8 @@ export interface RunStatus {
   ineligible: number;
   cost_usd: number;
   first_error: string | null;
+  // A feedback review's counts once it has finished; null for analysis runs.
+  feedback: { rows_sent: number; proposals_created: number; proposals_skipped: number } | null;
 }
 
 export interface AiRunInfo {
