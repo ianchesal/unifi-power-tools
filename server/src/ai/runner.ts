@@ -39,8 +39,8 @@ export function requestLine(
 }
 
 // One OpenRouter job at a time: an analysis run, over the queue or one request,
-// sequentially, or a feedback review. Status lives in memory: verdicts are in the database, so losing it on a
-// restart loses nothing.
+// sequentially, or a feedback review. Status lives in memory: verdicts are in
+// the database, so losing it on a restart loses nothing.
 
 const QUEUE_RUN_LIMIT = 25;
 
