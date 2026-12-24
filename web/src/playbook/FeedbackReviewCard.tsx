@@ -5,9 +5,10 @@ import { formatUsd, relativeTime } from '@/format';
 import type { FeedbackReview } from '@/types';
 import { OP_LABELS } from './shared';
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 // The latest AI review of the operator's closes and reopens. Its proposals are
 // on this tab already; this is what it found that it couldn't file as one.
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function FeedbackReviewCard({ review }: { review: FeedbackReview }) {
   const decisions = plural(review.rows_sent, 'decision');
