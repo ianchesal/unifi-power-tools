@@ -82,6 +82,16 @@ const MIGRATIONS: Migration[] = [
         WHERE source_client_mac IS NOT NULL;
     `,
   },
+  {
+    // A signature entity's queries pin category and signature over a time window
+    // (summaries, rule completeness counts, recheck, evidence, feedback review).
+    // Without this they walk idx_events_received_at through every event in the
+    // window, once per query.
+    version: 5,
+    sql: `
+      CREATE INDEX idx_events_signature_time ON events(category, signature, received_at);
+    `,
+  },
 ];
 
 export function openEventsWriter(path: string, log?: (message: string) => void): EventsWriter {

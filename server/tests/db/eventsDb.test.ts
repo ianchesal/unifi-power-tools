@@ -90,13 +90,13 @@ describe('client identity schema (migrations 2 and 3)', () => {
     for (const col of [...ORIGINAL_COLUMNS, ...CLIENT_COLUMNS]) expect(names).toContain(col);
   });
 
-  it('records migrations 1 through 4', () => {
+  it('records migrations 1 through 5', () => {
     const versions = (
       db.conn.prepare('SELECT version FROM schema_migrations ORDER BY version').all() as {
         version: number;
       }[]
     ).map((r) => r.version);
-    expect(versions).toEqual([1, 2, 3, 4]);
+    expect(versions).toEqual([1, 2, 3, 4, 5]);
   });
 
   it('insertEvent persists client columns', () => {
@@ -194,6 +194,49 @@ describe('source_client_mac index (migration 4)', () => {
         'ips'
       )
     ).toContain('idx_events_source_client_mac');
+  });
+});
+
+describe('signature window index (migration 5)', () => {
+  const plan = (sql: string, ...params: string[]) =>
+    (db.conn.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as { detail: string }[])
+      .map((r) => r.detail)
+      .join('\n');
+
+  it('creates an index on category, signature and received_at', () => {
+    const row = db.conn
+      .prepare("SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_events_signature_time'")
+      .get() as { sql: string } | undefined;
+    expect(row?.sql).toMatch(/ON events\s*\(\s*category\s*,\s*signature\s*,\s*received_at\s*\)/i);
+  });
+
+  // A signature entity's windowed summary (entityActivitySummary and friends). It
+  // competes with idx_events_received_at, which reads every event in the window,
+  // so check it once the database has stats, with the window holding most rows.
+  it('is used for a signature window once the database has stats', () => {
+    const ins = db.conn.prepare(
+      "INSERT INTO events (received_at, category, signature, raw, parsed) VALUES (?, ?, ?, 'r', 1)"
+    );
+    db.conn.exec('BEGIN');
+    for (let i = 0; i < 5000; i++) {
+      ins.run(new Date(Date.UTC(2026, 11, 1) + i * 60_000).toISOString(), 'ips_alert', String(i % 50));
+    }
+    db.conn.exec('COMMIT');
+    db.close();
+    db = openEventsWriter(dbPath);
+
+    const window = ['ips_alert', '7', '2026-11-20T00:00:00.000Z', '2026-12-31T00:00:00.000Z'];
+    const where = 'category = ? AND signature = ? AND received_at >= ? AND received_at < ?';
+    expect(plan(`SELECT COUNT(*) FROM events WHERE ${where}`, ...window)).toContain(
+      'idx_events_signature_time'
+    );
+    expect(
+      plan(
+        `SELECT dest_port, COUNT(*) AS c FROM events WHERE ${where} AND dest_port IS NOT NULL
+         GROUP BY dest_port ORDER BY c DESC LIMIT 5`,
+        ...window
+      )
+    ).toContain('idx_events_signature_time');
   });
 });
 
