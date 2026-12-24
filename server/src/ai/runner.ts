@@ -15,8 +15,8 @@ import {
   analyzeRequestDetailed,
   sanitiser,
 } from './analyzeRequest.js';
+import { AiError, type CallOptions } from './client.js';
 import { type FeedbackResult, reviewFeedback } from './feedbackReview.js';
-import { type CallOptions, OpenRouterError } from './openrouterClient.js';
 
 // One log line per request, so the server log says what a run did without the
 // database. `error` was sanitised by the analyzer: one line, key-free, bounded.
@@ -147,7 +147,7 @@ export function createAiRunner(deps: AiDeps): {
           answeredBy = completion.model;
           return completion;
         } catch (err) {
-          if (err instanceof OpenRouterError && err.usage) status.cost_usd += err.usage.cost_usd;
+          if (err instanceof AiError && err.usage) status.cost_usd += err.usage.cost_usd;
           throw err;
         }
       },

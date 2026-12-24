@@ -1,5 +1,5 @@
 import type { AiDeps } from '../../src/ai/analyzeRequest.js';
-import type { CallOptions, Completion, OpenRouterClient } from '../../src/ai/openrouterClient.js';
+import type { CallOptions, Completion, AiClient } from '../../src/ai/client.js';
 import { applyTrigger } from '../../src/analysis/findings.js';
 import { queueForAnalysis } from '../../src/analysis/pipeline.js';
 import type { AnalysisRequestRow } from '../../src/db/analysisRequestsStore.js';
@@ -8,7 +8,7 @@ import { upsertFinding } from '../../src/db/findingsStore.js';
 import type { LensDb } from '../../src/db/lensDb.js';
 import type { Logger } from '../../src/logger.js';
 
-// Shared fixtures for the analyzer and runner tests: a scripted OpenRouterClient
+// Shared fixtures for the analyzer and runner tests: a scripted AiClient
 // and real in-memory databases.
 
 export const MODEL = 'anthropic/claude-haiku-5.5';
@@ -37,7 +37,7 @@ export const completion = (content: string, cost = 0.002): Completion => ({
 type Reply = (system: string, user: string) => Completion | Promise<Completion>;
 
 // Replies are used in order; the last one repeats.
-export function fakeClient(replies: Reply[]): OpenRouterClient & {
+export function fakeClient(replies: Reply[]): AiClient & {
   calls: { system: string; user: string; opts?: CallOptions }[];
 } {
   const calls: { system: string; user: string; opts?: CallOptions }[] = [];
@@ -73,7 +73,7 @@ export const silentLogger = (): Logger & { errors: unknown[][]; infos: unknown[]
 export function aiDeps(
   lensDb: LensDb,
   eventsDb: EventsDb,
-  client: OpenRouterClient,
+  client: AiClient,
   overrides: Partial<AiDeps> = {}
 ): AiDeps {
   return {

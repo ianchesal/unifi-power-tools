@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { analyzeRequestDetailed } from '../../src/ai/analyzeRequest.js';
 import { reviewFeedback } from '../../src/ai/feedbackReview.js';
-import { OpenRouterError } from '../../src/ai/openrouterClient.js';
+import { AiError } from '../../src/ai/client.js';
 import { createAiRunner, eligibleRequests, undecidedRequests } from '../../src/ai/runner.js';
 import { guardrailContextFor } from '../../src/analysis/guardrailContext.js';
 import { applyTrigger } from '../../src/analysis/findings.js';
@@ -181,7 +181,7 @@ describe('createAiRunner', () => {
     const client = fakeClient([
       closes,
       () => {
-        throw new OpenRouterError('transient', 'OpenRouter returned HTTP 502: bad gateway', 502);
+        throw new AiError('transient', 'OpenRouter returned HTTP 502: bad gateway', 502);
       },
     ]);
     const runner = createAiRunner(aiDeps(lensDb, eventsDb, client, { logger }));
@@ -202,7 +202,7 @@ describe('createAiRunner', () => {
     const { lensDb, eventsDb, requests } = setup(3);
     const client = fakeClient([
       () => {
-        throw new OpenRouterError('account', 'OpenRouter returned HTTP 403: Key limit exceeded', 403);
+        throw new AiError('account', 'OpenRouter returned HTTP 403: Key limit exceeded', 403);
       },
       closes,
     ]);
@@ -226,7 +226,7 @@ describe('createAiRunner', () => {
     const { lensDb, eventsDb } = setup(3);
     const client = fakeClient([
       () => {
-        throw new OpenRouterError('transient', 'OpenRouter returned HTTP 503: busy', 503);
+        throw new AiError('transient', 'OpenRouter returned HTTP 503: busy', 503);
       },
       closes,
     ]);
@@ -247,7 +247,7 @@ describe('createAiRunner', () => {
     const { lensDb, eventsDb } = setup(1);
     const client = fakeClient([
       () => {
-        throw new OpenRouterError('invalid_output', 'OpenRouter refused: no', 200, {
+        throw new AiError('invalid_output', 'OpenRouter refused: no', 200, {
           tokens_in: 900,
           tokens_cached: 0,
           tokens_out: 20,
@@ -276,7 +276,7 @@ describe('createAiRunner', () => {
           guardrailContextFor({ lensDb, eventsDb }, requests[0].id),
           '2026-06-21T12:00:00.000Z'
         );
-        throw new OpenRouterError('transient', 'OpenRouter timed out after 60000 ms');
+        throw new AiError('transient', 'OpenRouter timed out after 60000 ms');
       },
     ]);
     const runner = createAiRunner(aiDeps(lensDb, eventsDb, client));
@@ -472,7 +472,7 @@ describe('startFeedback', () => {
     humanClosed(lensDb, ip(50));
     const client = fakeClient([
       () => {
-        throw new OpenRouterError('account', 'OpenRouter returned HTTP 402: no credit', 402);
+        throw new AiError('account', 'OpenRouter returned HTTP 402: no credit', 402);
       },
     ]);
     const runner = createAiRunner(aiDeps(lensDb, eventsDb, client));

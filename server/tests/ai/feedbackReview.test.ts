@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FEEDBACK_CALL, reviewFeedback } from '../../src/ai/feedbackReview.js';
-import { OpenRouterError } from '../../src/ai/openrouterClient.js';
+import { AiError } from '../../src/ai/client.js';
 import { applyTrigger } from '../../src/analysis/findings.js';
 import { humanClose } from '../../src/analysis/pipeline.js';
 import { latestFeedbackReview } from '../../src/db/feedbackReviewsStore.js';
@@ -262,7 +262,7 @@ describe('reviewFeedback', () => {
     const usage = { tokens_in: 900, tokens_cached: 0, tokens_out: 4000, cost_usd: 0.01 };
     const client = fakeClient([
       () => {
-        throw new OpenRouterError('invalid_output', 'cut off at 4000 tokens', 200, usage, false);
+        throw new AiError('invalid_output', 'cut off at 4000 tokens', 200, usage, false);
       },
     ]);
     const result = await reviewFeedback(aiDeps(lensDb, eventsDb, client), now);
@@ -418,7 +418,7 @@ describe('reviewFeedback', () => {
     const { lensDb, eventsDb } = setup();
     const client = fakeClient([
       () => {
-        throw new OpenRouterError('account', 'OpenRouter returned HTTP 403: Key limit exceeded', 403);
+        throw new AiError('account', 'OpenRouter returned HTTP 403: Key limit exceeded', 403);
       },
     ]);
     const result = await reviewFeedback(aiDeps(lensDb, eventsDb, client), now);
@@ -484,7 +484,7 @@ describe('reviewFeedback', () => {
     const logger = silentLogger();
     const client = fakeClient([
       () => {
-        throw new OpenRouterError('transient', 'bad gateway for key sk-or-FAKEKEY', 502);
+        throw new AiError('transient', 'bad gateway for key sk-or-FAKEKEY', 502);
       },
     ]);
     const deps = aiDeps(lensDb, eventsDb, client, {

@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { createOpenRouterClient, type OpenRouterClient } from './ai/openrouterClient.js';
+import type { AiClient } from './ai/client.js';
+import { createOpenRouterClient } from './ai/openrouterClient.js';
 import { createAiRunner } from './ai/runner.js';
 import { type RunnerDeps, runHourlyChecks, runRuleTriageBackfill } from './analysis/runner.js';
 import { type Ai, createAiRouter } from './api/ai.js';
@@ -32,7 +33,7 @@ export interface AppDeps {
   listener: Pick<SyslogListener, 'bound' | 'droppedCount'>;
   unifiClient: IUnifiClient | null;
   // Replaces the OpenRouter client config.ai would build (tests); null is off.
-  aiClient?: OpenRouterClient | null;
+  aiClient?: AiClient | null;
   logger?: Logger;
 }
 

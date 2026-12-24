@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { OpenRouterError } from '../../src/ai/openrouterClient.js';
+import { AiError } from '../../src/ai/client.js';
 import { applyTrigger } from '../../src/analysis/findings.js';
 import { humanClose } from '../../src/analysis/pipeline.js';
 import { recordAiVerdict } from '../../src/db/analysisRequestsStore.js';
@@ -166,7 +166,7 @@ describe('/api/ai/run', () => {
         throw new Error(`unexpected, with ${KEY}`);
       },
       () => {
-        throw new OpenRouterError('account', `rejected header Bearer ${KEY}`);
+        throw new AiError('account', `rejected header Bearer ${KEY}`);
       },
     ]);
     let current = client;

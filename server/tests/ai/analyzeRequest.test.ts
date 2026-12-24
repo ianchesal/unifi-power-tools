@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeRequest } from '../../src/ai/analyzeRequest.js';
 import { eligibleRequests, undecidedRequests } from '../../src/ai/runner.js';
-import { OpenRouterError } from '../../src/ai/openrouterClient.js';
+import { AiError } from '../../src/ai/client.js';
 import { guardrailContextFor } from '../../src/analysis/guardrailContext.js';
 import { applyAiVerdict } from '../../src/analysis/pipeline.js';
 import { getAnalysisRequest } from '../../src/db/analysisRequestsStore.js';
@@ -135,7 +135,7 @@ describe('analyzeRequest', () => {
     const { lensDb, eventsDb, request } = setup();
     const client = fakeClient([
       () => {
-        throw new OpenRouterError('invalid_output', 'OpenRouter returned no choices', 200);
+        throw new AiError('invalid_output', 'OpenRouter returned no choices', 200);
       },
       () => completion(verdictJson()),
     ]);
@@ -151,7 +151,7 @@ describe('analyzeRequest', () => {
     const usage = { tokens_in: 700, tokens_cached: 100, tokens_out: 2500, cost_usd: 0.003 };
     const client = fakeClient([
       () => {
-        throw new OpenRouterError(
+        throw new AiError(
           'invalid_output',
           'OpenRouter stopped at the 2500-token output limit',
           200,
@@ -177,7 +177,7 @@ describe('analyzeRequest', () => {
     const { lensDb, eventsDb, request } = setup();
     const client = fakeClient([
       () => {
-        throw new OpenRouterError('invalid_output', 'OpenRouter answered with an error', 200, {
+        throw new AiError('invalid_output', 'OpenRouter answered with an error', 200, {
           tokens_in: 700,
           tokens_cached: 100,
           tokens_out: 1500,
@@ -208,7 +208,7 @@ describe('analyzeRequest', () => {
           guardrailContextFor({ lensDb, eventsDb }, request.id),
           NOW
         );
-        throw new OpenRouterError('transient', 'OpenRouter returned HTTP 502: bad gateway', 502, {
+        throw new AiError('transient', 'OpenRouter returned HTTP 502: bad gateway', 502, {
           tokens_in: 10,
           tokens_cached: 0,
           tokens_out: 0,
@@ -300,7 +300,7 @@ describe('analyzeRequest', () => {
     const { lensDb, eventsDb, request } = setup();
     const client = fakeClient([
       () => {
-        throw new OpenRouterError('account', 'OpenRouter returned HTTP 403: Key limit exceeded', 403);
+        throw new AiError('account', 'OpenRouter returned HTTP 403: Key limit exceeded', 403);
       },
     ]);
 
@@ -314,7 +314,7 @@ describe('analyzeRequest', () => {
     const { lensDb, eventsDb, request } = setup();
     const client = fakeClient([
       () => {
-        throw new OpenRouterError('transient', 'OpenRouter timed out after 60000 ms');
+        throw new AiError('transient', 'OpenRouter timed out after 60000 ms');
       },
     ]);
 
@@ -355,7 +355,7 @@ describe('analyzeRequest', () => {
     const { lensDb, eventsDb, request } = setup();
     const client = fakeClient([
       () => {
-        throw new OpenRouterError(
+        throw new AiError(
           'transient',
           `bad\n\u001b[31mred\u007f sk-secret ${'x'.repeat(600)}`,
           503

@@ -1,56 +1,16 @@
 import type { AiConfig } from '../config.js';
-import { VERDICT_JSON_SCHEMA } from './verdictSchema.js';
+import {
+  type AiClient,
+  AiError,
+  type CallOptions,
+  type Completion,
+  DEFAULT_OPTIONS,
+  type ErrorKind,
+} from './client.js';
 
 const API = 'https://openrouter.ai/api/v1';
 const QUOTE_LIMIT = 300;
 const BAD_FINISH_REASONS = new Set(['length', 'content_filter', 'error']);
-
-// account: nothing will work until the operator fixes something. transient: try
-// later. invalid_output: this request's answer is unusable. reasoning_effort is
-// handled inside complete() and never thrown.
-type ErrorKind = 'account' | 'transient' | 'invalid_output' | 'reasoning_effort';
-
-export class OpenRouterError extends Error {
-  constructor(
-    readonly kind: ErrorKind,
-    message: string,
-    readonly status: number | null = null,
-    // Set when OpenRouter billed the call anyway (a 2xx body that carried usage).
-    readonly usage?: Completion['usage'],
-    // False when asking again can't help: an answer cut off at max_tokens would
-    // be cut off again, and billed again.
-    readonly retryable = true
-  ) {
-    super(message);
-    this.name = 'OpenRouterError';
-  }
-}
-
-export interface Completion {
-  content: string;
-  model: string;
-  usage: { tokens_in: number; tokens_cached: number; tokens_out: number; cost_usd: number };
-}
-
-export interface CallOptions {
-  schemaName: string;
-  schema: object;
-  maxTokens: number;
-}
-
-// The analysis verdict. 2500 is room for the longest answer the schema allows
-// (reasoning alone is up to 4000 characters), so a cut-off answer means a
-// runaway model, not a tight cap.
-const DEFAULT_OPTIONS: CallOptions = {
-  schemaName: 'triage_verdict',
-  schema: VERDICT_JSON_SCHEMA,
-  maxTokens: 2500,
-};
-
-export interface OpenRouterClient {
-  model: string;
-  complete(system: string, user: string, opts?: CallOptions): Promise<Completion>;
-}
 
 export function classifyHttpError(status: number, bodyText: string): ErrorKind {
   if (status === 408 || status === 429 || status >= 500) return 'transient';
@@ -88,10 +48,7 @@ function readUsage(usage: Json): Completion['usage'] | undefined {
   };
 }
 
-export function createOpenRouterClient(
-  cfg: AiConfig,
-  fetchImpl: typeof fetch = fetch
-): OpenRouterClient {
+export function createOpenRouterClient(cfg: AiConfig, fetchImpl: typeof fetch = fetch): AiClient {
   let effort: 'none' | 'low' = 'none';
   // Cached for the process; dropped on failure so a later run asks again.
   let lookup: Promise<string[]> | null = null;
@@ -101,13 +58,13 @@ export function createOpenRouterClient(
 
   // The underlying error's message is never quoted: fetch puts a rejected header
   // value, which here is the key, into it.
-  function networkError(err: unknown): OpenRouterError {
+  function networkError(err: unknown): AiError {
     const { name, cause } = (err ?? {}) as { name?: string; cause?: { code?: unknown } };
     if (name === 'TimeoutError') {
-      return new OpenRouterError('transient', `OpenRouter timed out after ${cfg.timeoutMs} ms`);
+      return new AiError('transient', `OpenRouter timed out after ${cfg.timeoutMs} ms`);
     }
     const code = typeof cause?.code === 'string' ? ` (${quote(cause.code)})` : '';
-    return new OpenRouterError('transient', `OpenRouter request failed${code}`);
+    return new AiError('transient', `OpenRouter request failed${code}`);
   }
 
   async function request(path: string, body?: object): Promise<{ status: number; text: string }> {
@@ -130,7 +87,7 @@ export function createOpenRouterClient(
       throw networkError(err);
     }
     if (status < 200 || status >= 300) {
-      throw new OpenRouterError(
+      throw new AiError(
         classifyHttpError(status, text),
         `OpenRouter returned HTTP ${status}: ${quote(text)}`,
         status
@@ -145,14 +102,14 @@ export function createOpenRouterClient(
       response = await request('/models');
     } catch (err) {
       // There is no effort to lower on a lookup.
-      if (err instanceof OpenRouterError && err.kind === 'reasoning_effort') {
-        throw new OpenRouterError('account', err.message, err.status);
+      if (err instanceof AiError && err.kind === 'reasoning_effort') {
+        throw new AiError('account', err.message, err.status);
       }
       throw err;
     }
     const list = parseJson(response.text)?.data;
     if (!Array.isArray(list)) {
-      throw new OpenRouterError(
+      throw new AiError(
         'transient',
         `OpenRouter returned no model list: ${quote(response.text)}`,
         response.status
@@ -169,7 +126,7 @@ export function createOpenRouterClient(
     });
     const params = await lookup;
     if (!params.includes('structured_outputs')) {
-      throw new OpenRouterError(
+      throw new AiError(
         'account',
         `model ${cfg.model} has no structured-output support on OpenRouter`
       );
@@ -181,7 +138,7 @@ export function createOpenRouterClient(
     const body = parseJson(text);
     const usage = readUsage(body?.usage);
     const invalid = (what: string, detail = text, retryable = true) =>
-      new OpenRouterError(
+      new AiError(
         'invalid_output',
         `OpenRouter ${what}: ${quote(detail)}`,
         status,
@@ -235,10 +192,10 @@ export function createOpenRouterClient(
       if (sent === 'low') effort = 'low';
       return readCompletion(status, text, opts.maxTokens);
     } catch (err) {
-      if (!(err instanceof OpenRouterError) || err.kind !== 'reasoning_effort') throw err;
+      if (!(err instanceof AiError) || err.kind !== 'reasoning_effort') throw err;
       // A model with mandatory reasoning rejects 'none'.
       if (sent === 'none') return attempt(system, user, opts, 'low');
-      throw new OpenRouterError('account', err.message, err.status);
+      throw new AiError('account', err.message, err.status);
     }
   }
 
