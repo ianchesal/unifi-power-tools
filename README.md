@@ -483,7 +483,8 @@ review has considered; press again if more remain. It shares the analysis lock,
 so only one AI job runs at a time. The call has the same settings as analysis:
 no tools, ZDR, a strict JSON schema. The request contains:
 
-- the review instructions and your active playbook entries;
+- the review instructions and your active playbook entries, with shipped
+  defaults marked;
 - for each decision: its kind, time and your note, the finding's key, status and
   triggers, the close a reopen undid, and the summary and recommended action of
   the AI verdict you were reacting to;

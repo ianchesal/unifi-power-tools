@@ -281,14 +281,18 @@ Optional: `config.ai` is null without `OPENROUTER_API_KEY`. Design:
 - **Feedback review** (`feedbackReview.ts`, `POST /api/ai/feedback-review`, the
   Playbook page's **Review feedback**): one call over the 20 oldest unreviewed
   feedback rows, under the same one-job lock as runs (409 when busy, 422 with
-  nothing to review). It sends each row's note, kind, finding key, status,
-  triggers, the latest AI verdict's text and 14-day event counts, plus pending
-  and recently rejected proposals, all in one `<untrusted_feedback>` block;
-  never event messages, raw CEF, firewall rules, client networks or
+  nothing to review). The system prompt carries the active playbook entries
+  (defaults marked ` (default)`). The `<untrusted_feedback>` block carries, per
+  row, its kind, time and note, the finding's key, status and triggers, the
+  close a reopen undid, and the latest AI verdict's summary and recommended
+  action; the finding's events over the 14 days before the decision (totals by
+  action, top destination ports and IPs, top 5 counterparts, top client names
+  and MACs, first and last event times); and pending and recently rejected
+  proposals. Never event messages, raw CEF, firewall rules, client networks or
   `TRUSTED_ADMIN_NAMES`. At most 5 proposals and 5 registry candidates, strings
   capped (a proposal over its title or body cap is skipped, not cut, in
-  `feedbackSchema.ts`, never the store), `max_tokens` 4000. It only creates pending `ai` proposals (with
-  `proposed_via`), skipping invalid or repeated ones with a reason, marks the
+  `feedbackSchema.ts`, never the store), `max_tokens` 4000. It only creates
+  pending `ai` proposals (with `proposed_via`), skipping invalid or repeated ones with a reason, marks the
   sent rows, and records an `ai_feedback_reviews` row; a failed call marks
   nothing. The prompt (`FEEDBACK_REVIEW_CORE` in `core.ts`) names no tool.
 - **The key never leaves `config`** except as the client's `Authorization`
