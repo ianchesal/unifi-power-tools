@@ -239,9 +239,16 @@ test('feedback: with AI on, Review feedback posts an empty body', async () => {
 test('feedback: with AI off, the line points at Claude Code and has no button', async () => {
   renderPlaybook('/playbook?tab=proposals', [], {}, { unreviewed_feedback: 1 });
   expect(
-    await screen.findByText("1 of your decision haven't been reviewed — run the Claude Code triage to review them.")
+    await screen.findByText("1 of your decisions hasn't been reviewed — run the Claude Code triage to review them.")
   ).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Review feedback' })).toBeNull();
+});
+
+test('feedback: more than one unreviewed decision uses the plural', async () => {
+  renderPlaybook('/playbook?tab=proposals', [], {}, { unreviewed_feedback: 3 });
+  expect(
+    await screen.findByText("3 of your decisions haven't been reviewed — run the Claude Code triage to review them.")
+  ).toBeInTheDocument();
 });
 
 test('feedback: no header line when nothing is unreviewed', async () => {

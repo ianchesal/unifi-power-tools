@@ -118,7 +118,7 @@ function ProposalCard({ proposal, reload }: { proposal: PlaybookProposal; reload
 function FeedbackLine({ unreviewed }: { unreviewed: number }) {
   const { info, startFeedback } = useAiRun();
   if (unreviewed === 0) return null;
-  const text = `${unreviewed} of your decision${unreviewed === 1 ? '' : 's'} haven't been reviewed`;
+  const text = `${unreviewed} of your decisions ${unreviewed === 1 ? "hasn't" : "haven't"} been reviewed`;
   if (!info?.ai_enabled) return <p className="text-sm text-muted-foreground">{text} — run the Claude Code triage to review them.</p>;
   const running = info.run?.state === 'running';
   return (
