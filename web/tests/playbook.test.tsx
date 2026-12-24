@@ -2,7 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Link, Route, Routes } from 'react-router';
 import { PlaybookPage } from '@/pages/PlaybookPage';
-import type { PlaybookEntry, PlaybookProposal } from '@/types';
+import type { FeedbackReview, PlaybookEntry, PlaybookProposal } from '@/types';
+import { aiOn } from './fixtures/ai';
 import { mockApi } from './fixtures/api';
 import { renderPage } from './fixtures/render';
 
@@ -35,6 +36,7 @@ const proposal = (over: Partial<PlaybookProposal>): PlaybookProposal => ({
   evidence_findings: [],
   missing_evidence_count: 0,
   current: null,
+  proposed_via: null,
   ...over,
 });
 
@@ -44,8 +46,18 @@ const ENTRIES = [
   entry({ id: 9, title: 'Old VPN endpoint', status: 'retired', is_default: true }),
 ];
 
-function renderPlaybook(path = '/playbook', proposals: PlaybookProposal[] = [], registry = {}) {
-  const api = mockApi({ '/api/playbook': { entries: ENTRIES, registry }, '/api/playbook/proposals': proposals });
+function renderPlaybook(
+  path = '/playbook',
+  proposals: PlaybookProposal[] = [],
+  registry = {},
+  extra: { unreviewed_feedback?: number; last_feedback_review?: FeedbackReview | null; ai?: boolean } = {}
+) {
+  const { unreviewed_feedback = 0, last_feedback_review = null, ai = false } = extra;
+  const api = mockApi({
+    '/api/playbook': { entries: ENTRIES, registry, unreviewed_feedback, last_feedback_review },
+    '/api/playbook/proposals': proposals,
+    '/api/ai/run': ai ? aiOn() : { ai_enabled: false, model: null, run: null, total_cost_usd: 0 },
+  });
   renderPage(
     <Routes>
       <Route path="/playbook" element={<PlaybookPage />} />
@@ -164,7 +176,10 @@ test('final-I2: after arriving on an entry link, the other tabs still work', asy
 });
 
 test('final-I2: a second entry link while on the page switches to it', async () => {
-  mockApi({ '/api/playbook': { entries: ENTRIES, registry: {} }, '/api/playbook/proposals': [proposal({})] });
+  mockApi({
+    '/api/playbook': { entries: ENTRIES, registry: {}, unreviewed_feedback: 0, last_feedback_review: null },
+    '/api/playbook/proposals': [proposal({})],
+  });
   renderPage(
     <>
       <Link to="/playbook#entry-9">go to 9</Link>
@@ -178,4 +193,92 @@ test('final-I2: a second entry link while on the page switches to it', async () 
   await userEvent.click(screen.getByRole('link', { name: 'go to 9' }));
   expect(await screen.findByRole('tab', { name: /Entries/, selected: true })).toBeInTheDocument();
   await waitFor(() => expect(document.getElementById('entry-9')).toBeVisible());
+});
+
+const review = (over: Partial<FeedbackReview> = {}): FeedbackReview => ({
+  id: 1,
+  started_at: '2026-12-23T09:59:00Z',
+  finished_at: '2026-12-23T10:00:00Z',
+  model: 'openrouter:anthropic/claude-haiku-5.5',
+  rows_sent: 3,
+  proposals_created: 1,
+  proposals_skipped: 1,
+  tokens_in: 1000,
+  tokens_cached: 0,
+  tokens_out: 200,
+  cost_usd: 0.0021,
+  summary: 'You keep closing the NAS backup SSH by hand.',
+  registry_candidates: [{ host: '192.0.2.10', port: 22, service: 'ssh', why: 'nightly offsite backup' }],
+  skipped: [
+    {
+      op: 'edit',
+      entry_id: 99,
+      title: 'Retired VPN note',
+      body: 'The old VPN endpoint is gone.',
+      rationale: 'Stale.',
+      reason: 'entry 99 is not active',
+    },
+  ],
+  error: null,
+  error_kind: null,
+  ...over,
+});
+
+test('feedback: with AI on, Review feedback posts an empty body', async () => {
+  const api = renderPlaybook('/playbook?tab=proposals', [], {}, { unreviewed_feedback: 2, ai: true });
+  expect(await screen.findByText(/2 of your decisions haven't been reviewed/)).toBeInTheDocument();
+  api.set('POST /api/ai/feedback-review', () => [202, { ...aiOn().run, state: 'running', kind: 'feedback', total: 1 }]);
+  const button = await screen.findByRole('button', { name: 'Review feedback' });
+  await waitFor(() => expect(button).toBeEnabled());
+  await userEvent.click(button);
+  await waitFor(() =>
+    expect(api.calls.find((c) => c.method === 'POST' && c.url.pathname === '/api/ai/feedback-review')?.body).toEqual({})
+  );
+});
+
+test('feedback: with AI off, the line points at Claude Code and has no button', async () => {
+  renderPlaybook('/playbook?tab=proposals', [], {}, { unreviewed_feedback: 1 });
+  expect(
+    await screen.findByText("1 of your decision haven't been reviewed — run the Claude Code triage to review them.")
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Review feedback' })).toBeNull();
+});
+
+test('feedback: no header line when nothing is unreviewed', async () => {
+  renderPlaybook('/playbook?tab=proposals', [proposal({})], {}, { unreviewed_feedback: 0, ai: true });
+  await screen.findByText('Backups SSH out nightly');
+  expect(screen.queryByText(/haven't been reviewed/)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Review feedback' })).toBeNull();
+});
+
+test('feedback: a 422 is an info toast, not the busy message', async () => {
+  const api = renderPlaybook('/playbook?tab=proposals', [], {}, { unreviewed_feedback: 2, ai: true });
+  api.set('POST /api/ai/feedback-review', () => [422, { error: 'no feedback to review' }]);
+  const button = await screen.findByRole('button', { name: 'Review feedback' });
+  await waitFor(() => expect(button).toBeEnabled());
+  await userEvent.click(button);
+  const toast = await screen.findByText('Nothing to review — refreshing');
+  expect(toast.closest('[data-sonner-toast]')?.getAttribute('data-type')).toBe('info');
+  expect(screen.queryByText('A run is already in progress')).toBeNull();
+});
+
+test('feedback: the last review card shows candidates and skipped proposals', async () => {
+  renderPlaybook('/playbook?tab=proposals', [], {}, { last_feedback_review: review() });
+  expect(await screen.findByText('Last feedback review')).toBeInTheDocument();
+  expect(screen.getByText(/claude-haiku-5\.5/)).toBeInTheDocument();
+  expect(screen.getByText('You keep closing the NAS backup SSH by hand.')).toBeInTheDocument();
+  expect(screen.getByText((_, el) => el?.tagName === 'LI' && el.textContent === '192.0.2.10:22 — ssh: nightly offsite backup')).toBeInTheDocument();
+  expect(screen.getByText(/entry 99 is not active/)).toBeInTheDocument();
+  expect(screen.getByText('Retired VPN note')).toBeInTheDocument();
+});
+
+test('feedback: no last review card before any review', async () => {
+  renderPlaybook('/playbook?tab=proposals', [proposal({})]);
+  await screen.findByText('Backups SSH out nightly');
+  expect(screen.queryByText('Last feedback review')).toBeNull();
+});
+
+test('a proposal filed by a review names the model', async () => {
+  renderPlaybook('/playbook', [proposal({ proposed_via: 'openrouter:anthropic/claude-haiku-5.5' })]);
+  expect(await screen.findByText('proposed by AI (claude-haiku-5.5)')).toBeInTheDocument();
 });

@@ -298,7 +298,12 @@ names.
   update), why, and the findings behind it with their history. An edit shows the
   current and proposed text side by side; a retire shows the text being retired.
   **Accept**, **Edit & accept** (not for a retire) or **Reject** with an optional
-  note.
+  note. Above them, a line counts the decisions of yours no review has looked at
+  yet, with a **Review feedback** button when an
+  [OpenRouter key](#ai-analysis-with-openrouter-optional) is set. Below them, the
+  **Last feedback review** card shows what that review found: its summary,
+  registry candidates for you to add to the services file, and any proposals it
+  skipped, with the reason.
 - **Active entries:** **Add entry**, **Edit** or **Retire**. Retired entries sit
   in a collapsed group; editing one reactivates it.
 - **Change log:** every accepted and rejected proposal, with the id of the entry
@@ -343,7 +348,10 @@ Your decisions on findings are the input:
 
 At the end of each triage run Claude reads the decisions it hasn't reviewed,
 proposes new entries, edits or retirements where one is warranted, and marks
-those decisions reviewed. Nothing changes until you accept a proposal. Rules run
+those decisions reviewed. With an OpenRouter key, **Review feedback** on the
+Playbook page does the same server-side (see
+[Feedback review](#feedback-review)). Both paths work and draw from the same
+unreviewed decisions. Nothing changes until you accept a proposal. Rules run
 before the AI, so no entry can undo a wrong rule close: if reopening one leads to
 a proposal, it should say which rule to consider narrowing in code.
 
@@ -426,10 +434,12 @@ Code) and any OpenRouter cost, and `/admin` shows the last run since the service
 started and total spend. The server log has one line per analyzed request
 (outcome, model, cost) and a summary at the end of each run.
 
-Reviewing your feedback and proposing playbook changes stay with Claude Code.
+- **Review feedback** (the Playbook page's Proposals tab) sends your unreviewed
+  closes and reopens to the model and files its suggestions as pending
+  proposals. See [Feedback review](#feedback-review).
+
 With the key set the dashboard no longer shows the triage command, but the MCP
-flow still works, with or without a key: run `/mcp__unifi-power-tools__triage`
-now and then so the playbook keeps learning from your closes and reopens.
+flow still works, with or without a key, including its review of your feedback.
 
 ### Configuration
 
@@ -465,6 +475,34 @@ policies and admins.
 
 Every analysis request asks OpenRouter for zero-data-retention (ZDR) providers
 only.
+
+### Feedback review
+
+**Review feedback** makes one call per press over the 20 oldest decisions no
+review has considered; press again if more remain. It shares the analysis lock,
+so only one AI job runs at a time. The call has the same settings as analysis:
+no tools, ZDR, a strict JSON schema. The request contains:
+
+- the review instructions and your active playbook entries;
+- for each decision: its kind, time and your note, the finding's key, status and
+  triggers, the close a reopen undid, and the summary and recommended action of
+  the AI verdict you were reacting to;
+- event counts for that finding over the 14 days before your decision: totals by
+  action, top ports, destination IPs, counterparts (the top 5 signatures for an IP
+  or client finding) and client names;
+- your pending proposals and recent rejected ones, so it doesn't repeat them.
+
+Event messages, raw CEF, firewall rules, client networks and
+`TRUSTED_ADMIN_NAMES` are not sent.
+
+The answer holds at most 5 proposals and 5 registry candidates, each text field
+capped in length (a proposal body at 1000 characters). Every proposal is filed as
+**pending**: you accept, edit or reject it on the Playbook page as usual. A
+proposal that names a retired or unknown entry, cites a finding it wasn't sent, or
+repeats an existing one is skipped, and the Last feedback review card shows it
+with the reason so you can add it by hand. Registry candidates are only shown;
+the services file is yours to edit. The reviewed decisions are marked as
+considered whether or not they led to a proposal. A failed call marks nothing.
 
 ### Set up the OpenRouter account
 

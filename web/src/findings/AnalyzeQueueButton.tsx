@@ -12,7 +12,8 @@ export function AnalyzeQueueButton({ queue }: { queue: QueueStats | null }) {
   // A queue run skips undecided requests, so they don't count as work for it.
   const eligible = queue ? queue.count - queue.undecided.length : 0;
   let label = 'Analyze queue';
-  if (run) label = run.total > 0 ? `Analyzing ${Math.min(run.done + 1, run.total)}/${run.total}…` : 'Analyzing…';
+  if (run?.kind === 'feedback') label = 'Reviewing feedback…';
+  else if (run) label = run.total > 0 ? `Analyzing ${Math.min(run.done + 1, run.total)}/${run.total}…` : 'Analyzing…';
 
   return (
     <Button disabled={run !== null || eligible === 0} onClick={() => start()}>
