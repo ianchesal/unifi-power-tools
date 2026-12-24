@@ -57,13 +57,23 @@ export type ParseResult =
 // Only a fence around the whole answer is unwrapped.
 const FENCE = /^```(?:json)?[ \t]*\n([\s\S]*)\n```$/;
 
-const clean = (text: string, max: number) => text.trim().slice(0, max);
+export const clean = (text: string, max: number) => text.trim().slice(0, max);
+
+export const unfence = (content: string) => {
+  const trimmed = content.trim();
+  return FENCE.exec(trimmed)?.[1] ?? trimmed;
+};
+
+export const issueText = (error: z.ZodError) =>
+  clean(
+    error.issues.map((i) => `${i.path.join('.') || 'answer'}: ${i.message}`).join('; '),
+    ERROR_MAX_CHARS
+  );
 
 export function parseModelVerdict(content: string, sentEntryIds: ReadonlySet<number>): ParseResult {
-  const trimmed = content.trim();
   let json: unknown;
   try {
-    json = JSON.parse(FENCE.exec(trimmed)?.[1] ?? trimmed);
+    json = JSON.parse(unfence(content));
   } catch {
     // The parser's own message quotes the input.
     return { ok: false, kind: 'invalid_output', message: 'the answer is not valid JSON' };
@@ -71,10 +81,7 @@ export function parseModelVerdict(content: string, sentEntryIds: ReadonlySet<num
 
   const result = modelVerdict.safeParse(json);
   if (!result.success) {
-    const issues = result.error.issues
-      .map((i) => `${i.path.join('.') || 'answer'}: ${i.message}`)
-      .join('; ');
-    return { ok: false, kind: 'invalid_output', message: clean(issues, ERROR_MAX_CHARS) };
+    return { ok: false, kind: 'invalid_output', message: issueText(result.error) };
   }
 
   const answer = result.data;
