@@ -191,6 +191,10 @@ analysis request when the finding leaves `triaging`, and writes
 `last_activity_at` is maintained by the hourly run; `last_triaged_at` is the
 last decision, and `decisionWindowStart` (that, else `closed_at`, else
 `first_seen - 14d`) is where "activity since the last decision" starts.
+`sinceLastDecisionStart` (`findings.ts`) is the AI-analysis variant: it starts
+at `first_seen - 24h` when `internal_source` reopened a rule close, and both the
+context bundle's `since_last_decision` and the guardrail count from it, so the
+guardrail never counts fewer unblocked alerts than the analyst was shown.
 
 **Recheck** (`runDailyRecheck` in `runner.ts`, run after the daily anomaly
 check): a `closed` finding with `last_activity_at` past its last decision (and

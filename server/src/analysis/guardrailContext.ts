@@ -1,20 +1,17 @@
 import { getAnalysisRequest } from '../db/analysisRequestsStore.js';
 import { countUnblockedIpsAlerts } from '../db/eventQueries.js';
 import type { EventsDb } from '../db/eventsDb.js';
+import { listHistory } from '../db/findingHistoryStore.js';
 import { getFindingById } from '../db/findingsStore.js';
 import type { LensDb } from '../db/lensDb.js';
 import { activeEntryIds, operatorBackedEntryIds } from '../db/playbookStore.js';
-import { decisionWindowStart } from './findings.js';
+import { sinceLastDecisionStart } from './findings.js';
 import type { VerdictContext } from './verdict.js';
 
 // What the guardrails in verdict.ts need to know about one request, shared by
-// every path that records an AI verdict.
-//
-// Known mismatch: unblocked alerts are counted from decisionWindowStart, but the
-// context bundle's since_last_decision (sinceLastDecisionStart in
-// mcp/context.ts) starts at first_seen - 24h after internal_source reopens a
-// rule close, so the guardrail can count fewer alerts than the analyst was
-// shown. Tracked in https://github.com/ianchesal/unifi-power-tools/issues/129.
+// every path that records an AI verdict. Unblocked alerts are counted from
+// sinceLastDecisionStart, the same window as the context bundle's
+// since_last_decision, so the guardrail never counts fewer than were shown.
 export function guardrailContextFor(
   deps: { lensDb: LensDb; eventsDb: EventsDb },
   requestId: number
@@ -29,7 +26,7 @@ export function guardrailContextFor(
         eventsDb,
         finding.entity_type,
         finding.entity_key,
-        decisionWindowStart(finding)
+        sinceLastDecisionStart(finding, listHistory(lensDb, finding.id as number))
       );
     } catch (err) {
       // A failed query is treated as unavailable (the guardrail fails closed).
