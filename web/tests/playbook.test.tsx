@@ -279,6 +279,24 @@ test('feedback: the last review card shows candidates and skipped proposals', as
   expect(screen.getByText('Retired VPN note')).toBeInTheDocument();
 });
 
+test('feedback: a failed review says nothing was marked reviewed', async () => {
+  renderPlaybook('/playbook?tab=proposals', [], {}, {
+    last_feedback_review: review({
+      rows_sent: 20,
+      proposals_created: 0,
+      proposals_skipped: 0,
+      summary: null,
+      registry_candidates: [],
+      skipped: [],
+      error: 'the provider timed out',
+      error_kind: 'transient',
+    }),
+  });
+  expect(await screen.findByText(/sent 20 decisions, none marked reviewed/)).toBeInTheDocument();
+  expect(screen.queryByText(/reviewed 20 decisions/)).toBeNull();
+  expect(screen.getByText('the provider timed out')).toBeInTheDocument();
+});
+
 test('feedback: no last review card before any review', async () => {
   renderPlaybook('/playbook?tab=proposals', [proposal({})]);
   await screen.findByText('Backups SSH out nightly');

@@ -128,3 +128,26 @@ test('a feedback review that found nothing left says so, not "Reviewed 0"', asyn
   expect(await screen.findByText('Nothing left to review', {}, AFTER_POLL)).toBeInTheDocument();
   expect(screen.queryByText(/Reviewed 0/)).toBeNull();
 });
+
+test('a failed feedback review is a warning that says so, not "Reviewed N"', async () => {
+  let info = aiOn(running({ kind: 'feedback', total: 1 }));
+  mockApi({ '/api/ai/run': () => info });
+  renderPage(<AnalyzeQueueButton queue={makeQueue({ count: 0 })} />);
+  await button('Reviewing feedback…');
+  info = aiOn(
+    running({
+      kind: 'feedback',
+      state: 'idle',
+      total: 1,
+      done: 1,
+      failed: 1,
+      cost_usd: 0.0005,
+      first_error: 'the provider timed out',
+      feedback: { rows_sent: 20, proposals_created: 0, proposals_skipped: 0 },
+    })
+  );
+  const summary = await screen.findByText('The feedback review failed · $0.0005', {}, AFTER_POLL);
+  expect(toastType(summary)).toBe('warning');
+  expect(toastType(screen.getByText('the provider timed out'))).toBe('error');
+  expect(screen.queryByText(/Reviewed 20/)).toBeNull();
+});

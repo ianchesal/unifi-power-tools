@@ -21,15 +21,16 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function announceFeedback(run: RunStatus) {
   const fb = run.feedback;
-  const failed = run.failed > 0 || run.first_error !== null;
-  if (!fb || fb.rows_sent === 0) {
+  if (run.failed > 0) {
+    // The call failed: nothing was filed or marked, whatever was sent.
+    toast.warning(`The feedback review failed · ${formatUsd(run.cost_usd)}`);
+  } else if (!fb || fb.rows_sent === 0) {
     // Every row's finding was gone, or another session reviewed them: no call was made.
-    if (failed) toast.warning('The feedback review failed');
-    else toast.info('Nothing left to review');
+    toast.info('Nothing left to review');
   } else {
     const skipped = fb.proposals_skipped > 0 ? `, ${fb.proposals_skipped} skipped` : '';
     const summary = `Reviewed ${plural(fb.rows_sent, 'decision')}: ${plural(fb.proposals_created, 'proposal')}${skipped} · ${formatUsd(run.cost_usd)}`;
-    if (fb.proposals_skipped > 0 || failed) toast.warning(summary);
+    if (fb.proposals_skipped > 0 || run.first_error) toast.warning(summary);
     else toast.success(summary);
   }
   if (run.first_error) toast.error(run.first_error);

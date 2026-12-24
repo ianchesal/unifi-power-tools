@@ -7,15 +7,19 @@ import { OP_LABELS } from './shared';
 
 // The latest AI review of the operator's closes and reopens. Its proposals are
 // on this tab already; this is what it found that it couldn't file as one.
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 export function FeedbackReviewCard({ review }: { review: FeedbackReview }) {
+  const decisions = plural(review.rows_sent, 'decision');
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-sm">Last feedback review</CardTitle>
         <CardDescription>
-          <span title={review.finished_at}>{relativeTime(review.finished_at)}</span> · {analyzerLabel(review.model)} · reviewed{' '}
-          {review.rows_sent} decision{review.rows_sent === 1 ? '' : 's'}, {review.proposals_created} proposal
-          {review.proposals_created === 1 ? '' : 's'} · {formatUsd(review.cost_usd)}
+          <span title={review.finished_at}>{relativeTime(review.finished_at)}</span> · {analyzerLabel(review.model)} ·{' '}
+          {/* A failed call files and marks nothing, so it reviewed nothing. */}
+          {review.error ? `sent ${decisions}, none marked reviewed` : `reviewed ${decisions}, ${plural(review.proposals_created, 'proposal')}`} ·{' '}
+          {formatUsd(review.cost_usd)}
         </CardDescription>
         {review.error && <CardAction className="text-sm text-destructive">Failed</CardAction>}
       </CardHeader>
