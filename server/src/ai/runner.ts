@@ -6,6 +6,7 @@ import {
 } from '../db/analysisRequestsStore.js';
 import { entityActivitySummary } from '../db/eventQueries.js';
 import type { EventsDb } from '../db/eventsDb.js';
+import { countPendingFeedback } from '../db/findingHistoryStore.js';
 import type { LensDb } from '../db/lensDb.js';
 import { createLogger } from '../logger.js';
 import {
@@ -14,6 +15,7 @@ import {
   analyzeRequestDetailed,
   sanitiser,
 } from './analyzeRequest.js';
+import { type FeedbackResult, reviewFeedback } from './feedbackReview.js';
 import { type CallOptions, OpenRouterError } from './openrouterClient.js';
 
 // One log line per request, so the server log says what a run did without the
@@ -36,15 +38,15 @@ export function requestLine(
   return `AI run: request ${requestId}${finding} ${outcome} · ${model} · $${costUsd.toFixed(4)}${error}`;
 }
 
-// One OpenRouter run at a time, over the queue or one request, sequentially.
-// Status lives in memory: verdicts are in the database, so losing it on a
+// One OpenRouter job at a time: an analysis run, over the queue or one request,
+// sequentially, or a feedback review. Status lives in memory: verdicts are in the database, so losing it on a
 // restart loses nothing.
 
 const QUEUE_RUN_LIMIT = 25;
 
 export interface RunStatus {
   state: 'idle' | 'running';
-  kind: 'queue' | 'single' | null;
+  kind: 'queue' | 'single' | 'feedback' | null;
   request_id: number | null;
   started_at: string | null;
   finished_at: string | null;
@@ -58,6 +60,8 @@ export interface RunStatus {
   ineligible: number;
   cost_usd: number;
   first_error: string | null;
+  // A feedback review's counts once it has finished; null for analysis runs.
+  feedback: { rows_sent: number; proposals_created: number; proposals_skipped: number } | null;
 }
 
 // A rejected request stays out of queue runs until an event for its finding's
@@ -105,11 +109,13 @@ const IDLE: RunStatus = {
   ineligible: 0,
   cost_usd: 0,
   first_error: null,
+  feedback: null,
 };
 
 export function createAiRunner(deps: AiDeps): {
   status(): RunStatus;
   start(opts: { requestId?: number }): RunStatus | 'busy';
+  startFeedback(): RunStatus | 'busy' | 'nothing';
   idle(): Promise<void>;
 } {
   const logger = deps.logger ?? createLogger('info');
@@ -206,9 +212,51 @@ export function createAiRunner(deps: AiDeps): {
     return initial;
   }
 
+  async function runFeedback(status: RunStatus): Promise<void> {
+    let result: FeedbackResult;
+    try {
+      // The review logs its own line, with the error cleaned by the same redact.
+      result = await reviewFeedback({ ...deps, logger }, nowIso);
+    } catch (err) {
+      logger.error(`AI feedback review could not be processed: ${errorText(err)}`);
+      result = {
+        outcome: 'failed',
+        rows: 0,
+        created: 0,
+        skipped: 0,
+        cost_usd: 0,
+        error: 'the review could not be processed',
+      };
+    }
+    status.done = 1;
+    status.cost_usd = result.cost_usd;
+    status.first_error = result.error;
+    // Reviewed elsewhere between the press and the call: like an analysis
+    // request answered meanwhile, it is skipped.
+    if (result.outcome === 'nothing') status.skipped = 1;
+    else if (result.outcome !== 'reviewed') status.failed = 1;
+    status.feedback = {
+      rows_sent: result.rows,
+      proposals_created: result.created,
+      proposals_skipped: result.skipped,
+    };
+    status.state = 'idle';
+    status.finished_at = nowIso();
+  }
+
+  function startFeedback(): RunStatus | 'busy' | 'nothing' {
+    if (current.state === 'running') return 'busy';
+    if (countPendingFeedback(deps.lensDb) === 0) return 'nothing';
+    current = { ...IDLE, state: 'running', kind: 'feedback', started_at: nowIso(), total: 1 };
+    const initial = { ...current };
+    running = runFeedback(current);
+    return initial;
+  }
+
   return {
     status: () => ({ ...current }),
     start,
+    startFeedback,
     idle: () => running,
   };
 }

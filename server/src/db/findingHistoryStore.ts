@@ -139,6 +139,18 @@ export function pendingFeedback(db: LensDb, limit: number): FeedbackRow[] {
   }));
 }
 
+// How many rows `pendingFeedback` would return without a limit. Its joins
+// match at most one row each, so they never change the count.
+export function countPendingFeedback(db: LensDb): number {
+  const row = db.conn
+    .prepare(
+      `SELECT COUNT(*) AS n FROM finding_history h
+       WHERE h.kind IN (${FEEDBACK_KINDS_SQL}) AND h.feedback_considered_at IS NULL`
+    )
+    .get() as { n: number };
+  return Number(row.n);
+}
+
 // Returns how many rows were newly marked; other ids are ignored.
 export function markFeedbackConsidered(db: LensDb, ids: number[], nowIso: string): number {
   if (ids.length === 0) return 0;

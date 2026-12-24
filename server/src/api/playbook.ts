@@ -1,5 +1,7 @@
 import { type Request, type Response, Router } from 'express';
 import { z } from 'zod';
+import { latestFeedbackReview } from '../db/feedbackReviewsStore.js';
+import { countPendingFeedback } from '../db/findingHistoryStore.js';
 import { getFindingById } from '../db/findingsStore.js';
 import type { LensDb } from '../db/lensDb.js';
 import {
@@ -80,7 +82,12 @@ export function createPlaybookRouter(lensDb: LensDb, homelabServices: HomelabReg
       ...listEntries(lensDb, { status: 'active' }),
       ...listEntries(lensDb, { status: 'retired' }),
     ].map((e) => ({ ...e, is_default: !backed.has(e.id) }));
-    res.json({ entries, registry: homelabServices });
+    res.json({
+      entries,
+      registry: homelabServices,
+      unreviewed_feedback: countPendingFeedback(lensDb),
+      last_feedback_review: latestFeedbackReview(lensDb),
+    });
   });
 
   router.get('/proposals', (req, res) => {

@@ -5,6 +5,7 @@ import { getAnalysisRequest, totalAiCost } from '../db/analysisRequestsStore.js'
 import type { LensDb } from '../db/lensDb.js';
 
 const RunBody = z.strictObject({ request_id: z.number().int().positive().optional() });
+const FeedbackBody = z.strictObject({});
 
 // null when no OpenRouter key is configured.
 export type Ai = { runner: ReturnType<typeof createAiRunner>; model: string } | null;
@@ -46,6 +47,28 @@ export function createAiRouter(lensDb: LensDb, ai: Ai): Router {
     const started = ai.runner.start({ requestId });
     if (started === 'busy') {
       res.status(409).json({ error: 'a run is already in progress' });
+      return;
+    }
+    res.status(202).json(started);
+  });
+
+  // Reviews the oldest unreviewed operator decisions, under the same lock.
+  router.post('/ai/feedback-review', (req, res) => {
+    if (!ai) {
+      res.status(404).json({ error: 'AI analysis is not configured' });
+      return;
+    }
+    if (!FeedbackBody.safeParse(req.body).success) {
+      res.status(400).json({ error: 'body must be {}' });
+      return;
+    }
+    const started = ai.runner.startFeedback();
+    if (started === 'busy') {
+      res.status(409).json({ error: 'a run is already in progress' });
+      return;
+    }
+    if (started === 'nothing') {
+      res.status(422).json({ error: 'no feedback to review' });
       return;
     }
     res.status(202).json(started);

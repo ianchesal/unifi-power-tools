@@ -1,16 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { analyzeRequestDetailed } from '../../src/ai/analyzeRequest.js';
+import { reviewFeedback } from '../../src/ai/feedbackReview.js';
 import { OpenRouterError } from '../../src/ai/openrouterClient.js';
 import { createAiRunner, eligibleRequests, undecidedRequests } from '../../src/ai/runner.js';
 import { guardrailContextFor } from '../../src/analysis/guardrailContext.js';
-import { applyAiVerdict } from '../../src/analysis/pipeline.js';
+import { applyTrigger } from '../../src/analysis/findings.js';
+import { applyAiVerdict, humanClose } from '../../src/analysis/pipeline.js';
 import { getAnalysisRequest, recordAttemptFailure } from '../../src/db/analysisRequestsStore.js';
 import type { EventsDb } from '../../src/db/eventsDb.js';
+import { upsertFinding } from '../../src/db/findingsStore.js';
 import { type LensDb, openLensDb } from '../../src/db/lensDb.js';
 import { seededEventsDb } from '../helpers.js';
 import {
   aiDeps,
   completion,
+  FIRST_SEEN,
   fakeClient,
   MODEL,
   queuedFor,
@@ -22,6 +26,10 @@ import {
 vi.mock('../../src/ai/analyzeRequest.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/ai/analyzeRequest.js')>();
   return { ...actual, analyzeRequestDetailed: vi.fn(actual.analyzeRequestDetailed) };
+});
+vi.mock('../../src/ai/feedbackReview.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/ai/feedbackReview.js')>();
+  return { ...actual, reviewFeedback: vi.fn(actual.reviewFeedback) };
 });
 
 const REJECTED_AT = '2026-06-21T00:00:00.000Z';
@@ -353,5 +361,169 @@ describe('createAiRunner', () => {
     // The closed database's own error, passed through deps.redact.
     expect(runLines[0][0]).toBe('AI run: request 1 could not be processed: database is not [redacted]');
     expect(logger.errors.flat().some((a) => a instanceof Error)).toBe(false);
+  });
+});
+
+// An operator decision awaiting feedback review, on a finding of its own.
+function humanClosed(lensDb: LensDb, address: string) {
+  const finding = upsertFinding(lensDb, {
+    ...applyTrigger(null, 'new_source_ip', FIRST_SEEN, 'source_ip', address),
+    status: 'attention',
+  });
+  humanClose(lensDb, finding.id as number, 'not_concern', 'my backup host', FIRST_SEEN);
+}
+
+const reviewJson = (proposals: unknown[] = []) =>
+  JSON.stringify({
+    observations: 'One decision.',
+    proposals,
+    registry_candidates: [],
+    summary: 'Reviewed.',
+  });
+
+const addProposal = (title: string) => ({
+  op: 'add',
+  entry_id: null,
+  title,
+  body: 'body',
+  rationale: 'why',
+  finding_ids: [],
+  history_ids: [],
+});
+
+// A reply that waits until released.
+function held(reply: () => ReturnType<typeof completion>) {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const gated = async () => {
+    await gate;
+    return reply();
+  };
+  return { reply: gated, release };
+}
+
+describe('startFeedback', () => {
+  it("returns 'nothing' with no unreviewed rows, and starts nothing", () => {
+    const { lensDb, eventsDb } = setup(0);
+    const client = fakeClient([closes]);
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, client));
+
+    expect(runner.startFeedback()).toBe('nothing');
+    expect(runner.status()).toMatchObject({ state: 'idle', kind: null });
+    expect(client.calls).toEqual([]);
+  });
+
+  it('shares the lock with analysis runs, both ways', async () => {
+    const { lensDb, eventsDb } = setup(1);
+    humanClosed(lensDb, ip(50));
+    const review = held(() => completion(reviewJson()));
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, fakeClient([review.reply])));
+
+    expect(runner.startFeedback()).toMatchObject({ state: 'running', kind: 'feedback' });
+    expect(runner.start({})).toBe('busy');
+    expect(runner.startFeedback()).toBe('busy');
+    review.release();
+    await runner.idle();
+
+    const analysis = held(closes);
+    const second = createAiRunner(aiDeps(lensDb, eventsDb, fakeClient([analysis.reply])));
+    humanClosed(lensDb, ip(51));
+    expect(second.start({})).toMatchObject({ kind: 'queue' });
+    expect(second.startFeedback()).toBe('busy');
+    analysis.release();
+    await second.idle();
+  });
+
+  it('reports the review in status().feedback, and null for analysis runs', async () => {
+    const { lensDb, eventsDb } = setup(1);
+    humanClosed(lensDb, ip(50));
+    humanClosed(lensDb, ip(51));
+    const answer = reviewJson([addProposal('Backup host'), addProposal('Backup host')]);
+    const client = fakeClient([() => completion(answer, 0.003), closes]);
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, client));
+
+    const started = runner.startFeedback();
+    expect(started).toMatchObject({ total: 1, done: 0, feedback: null });
+    await runner.idle();
+
+    const status = runner.status();
+    expect(status).toMatchObject({
+      state: 'idle',
+      kind: 'feedback',
+      request_id: null,
+      total: 1,
+      done: 1,
+      failed: 0,
+      first_error: null,
+      feedback: { rows_sent: 2, proposals_created: 1, proposals_skipped: 1 },
+    });
+    expect(status.cost_usd).toBeCloseTo(0.003);
+    expect(status.finished_at).not.toBeNull();
+
+    runner.start({});
+    await runner.idle();
+    expect(runner.status()).toMatchObject({ kind: 'queue', feedback: null });
+  });
+
+  it('counts a failed or stopped review in failed, with its error', async () => {
+    const { lensDb, eventsDb } = setup(0);
+    humanClosed(lensDb, ip(50));
+    const client = fakeClient([
+      () => {
+        throw new OpenRouterError('account', 'OpenRouter returned HTTP 402: no credit', 402);
+      },
+    ]);
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, client));
+
+    runner.startFeedback();
+    await runner.idle();
+
+    expect(runner.status()).toMatchObject({
+      done: 1,
+      failed: 1,
+      first_error: 'OpenRouter returned HTTP 402: no credit',
+      feedback: { rows_sent: 1, proposals_created: 0, proposals_skipped: 0 },
+    });
+  });
+
+  it('never rejects when the review throws past its own handling', async () => {
+    const { lensDb, eventsDb } = setup(0);
+    humanClosed(lensDb, ip(50));
+    const logger = silentLogger();
+    vi.mocked(reviewFeedback).mockRejectedValueOnce(new Error('boom'));
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, fakeClient([closes]), { logger }));
+
+    runner.startFeedback();
+    await expect(runner.idle()).resolves.toBeUndefined();
+
+    expect(runner.status()).toMatchObject({
+      state: 'idle',
+      done: 1,
+      failed: 1,
+      first_error: 'the review could not be processed',
+    });
+    expect(logger.errors.map(String)).toEqual(['AI feedback review could not be processed: boom']);
+  });
+
+  it("passes the runner's redact to the review", async () => {
+    const { lensDb, eventsDb } = setup(0);
+    humanClosed(lensDb, ip(50));
+    const redact = (s: string) => s.replaceAll('secret', '[redacted]');
+    const answer = reviewJson([addProposal('a secret title')]);
+    const runner = createAiRunner(
+      aiDeps(lensDb, eventsDb, fakeClient([() => completion(answer)]), { redact })
+    );
+
+    runner.startFeedback();
+    await runner.idle();
+
+    expect(vi.mocked(reviewFeedback).mock.lastCall?.[0].redact).toBe(redact);
+    const titles = lensDb.conn
+      .prepare("SELECT title FROM playbook_proposals WHERE proposed_by = 'ai'")
+      .all()
+      .map((r) => (r as { title: string }).title);
+    expect(titles).toEqual(['a [redacted] title']);
   });
 });

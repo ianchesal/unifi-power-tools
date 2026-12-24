@@ -2,7 +2,10 @@ import express from 'express';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 import { applyTrigger } from '../../src/analysis/findings.js';
+import { humanClose, humanReopen } from '../../src/analysis/pipeline.js';
 import { createPlaybookRouter } from '../../src/api/playbook.js';
+import { insertFeedbackReview } from '../../src/db/feedbackReviewsStore.js';
+import { markFeedbackConsidered, pendingFeedback } from '../../src/db/findingHistoryStore.js';
 import { updateFindingState, upsertFinding } from '../../src/db/findingsStore.js';
 import { type LensDb, openLensDb } from '../../src/db/lensDb.js';
 import {
@@ -85,6 +88,49 @@ describe('GET /api/playbook', () => {
       [kept.id, true],
       [edited.id, false],
     ]);
+  });
+});
+
+describe('GET /api/playbook feedback review state', () => {
+  it('counts unreviewed decisions and returns the latest review', async () => {
+    const { db, api } = setup();
+    const finding = upsertFinding(db, {
+      ...applyTrigger(null, 'new_source_ip', T0, 'source_ip', '198.51.100.7'),
+      status: 'attention',
+    });
+    const id = finding.id as number;
+    humanClose(db, id, 'not_concern', 'backup host', T0);
+    humanReopen(db, id, 'actually check it', T1);
+    const other = upsertFinding(db, {
+      ...applyTrigger(null, 'new_source_ip', T0, 'source_ip', '198.51.100.8'),
+      status: 'attention',
+    });
+    humanClose(db, other.id as number, 'handled', null, T0);
+    const [reviewedRow] = pendingFeedback(db, 1);
+    markFeedbackConsidered(db, [reviewedRow.id], T1);
+
+    const before = await api.get('/api/playbook');
+    expect(before.body).toMatchObject({ unreviewed_feedback: 2, last_feedback_review: null });
+
+    const review = insertFeedbackReview(db, {
+      started_at: T0,
+      finished_at: T1,
+      model: 'openrouter:test/model',
+      rows_sent: 2,
+      proposals_created: 1,
+      proposals_skipped: 0,
+      tokens_in: 10,
+      tokens_cached: 0,
+      tokens_out: 5,
+      cost_usd: 0.001,
+      summary: 'Proposed one entry.',
+      registry_candidates: [],
+      skipped: [],
+      error: null,
+      error_kind: null,
+    });
+    const after = await api.get('/api/playbook');
+    expect(after.body.last_feedback_review).toEqual(review);
   });
 });
 
