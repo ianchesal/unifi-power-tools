@@ -11,6 +11,7 @@ import { type RunnerDeps, runHourlyChecks, runRuleTriageBackfill } from './analy
 import { type Ai, createAiRouter } from './api/ai.js';
 import { createAnalysisRequestsRouter } from './api/analysisRequests.js';
 import { createAuthRouter, requireJsonOnWrites, requireSession } from './api/auth.js';
+import { createConfigRouter } from './api/config.js';
 import { createEventsRouter } from './api/events.js';
 import { createFindingsRouter } from './api/findings.js';
 import { createPlaybookRouter } from './api/playbook.js';
@@ -171,6 +172,7 @@ export function createApp(deps: AppDeps, config: Config) {
   app.use('/api', createFindingsRouter(lensDb, eventsDb, homelabServices));
   app.use('/api', createAnalysisRequestsRouter(lensDb, eventsDb));
   app.use('/api', createAiRouter(lensDb, ai));
+  app.use('/api', createConfigRouter(config.warnings));
   app.use('/api/playbook', createPlaybookRouter(lensDb, homelabServices));
 
   app.post('/api/analysis/run', (_req, res) => {

@@ -453,7 +453,8 @@ is an error) or `litellm` (needs `AI_BASE_URL`, `http(s)://`, and `AI_MODEL`;
 any `OPENROUTER_*` with it, fails. With `AI_PROVIDER` unset, the deprecated
 `OPENROUTER_API_KEY`/`OPENROUTER_MODEL`/`OPENROUTER_TIMEOUT_MS` still configure
 OpenRouter exactly as before. Non-fatal problems go in `config.warnings`, which
-`start()` logs: the deprecated path, and a LiteLLM `http://` URL to a
+`start()` logs and `GET /api/config/warnings` serves to the Admin page's
+Configuration warnings card (so they must never carry a secret): the deprecated path, and a LiteLLM `http://` URL to a
 non-loopback host with a key. A later version moves `OPENROUTER_*` into
 `REMOVED_ENV_VARS`. `HOST` defaults to `127.0.0.1` (not `0.0.0.0`) — widen it
 deliberately, never as an accident; this is a LAN tool, never internet-facing.

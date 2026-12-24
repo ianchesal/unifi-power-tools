@@ -456,11 +456,14 @@ flow still works either way, including its review of your feedback.
 Any other `AI_*` variable without `AI_PROVIDER` fails startup, as does any
 `OPENROUTER_*` variable with it. With `litellm`, an `http://` base URL to a host
 other than loopback, with a key set, logs a startup warning: the key and every
-prompt travel unencrypted. Redirects are never followed.
+prompt travel unencrypted. Redirects are never followed. Both this warning and
+the deprecation warning below also appear at the top of `/admin`, under
+**Configuration warnings**.
 
 **Deprecated:** `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` and
 `OPENROUTER_TIMEOUT_MS`. With `AI_PROVIDER` unset and `OPENROUTER_API_KEY` set,
-the service runs OpenRouter as before and logs a startup warning; setting either
+the service runs OpenRouter as before, logs a startup warning and shows it on
+`/admin`; setting either
 of the other two without the key fails startup. They will stop working in a
 future version: use `AI_PROVIDER=openrouter` with `AI_API_KEY`, `AI_MODEL` and
 `AI_TIMEOUT_MS`.
@@ -657,6 +660,7 @@ invoke it directly as `/server:analyzing-findings`.
 | `GET /api/ai/run` | `{ ai_enabled, provider, model, run, total_cost_usd }`: whether [in-app AI analysis](#in-app-ai-analysis-optional) is on (`provider` is `openrouter`, `litellm` or null), the current or last run, and total spend. |
 | `POST /api/ai/run` | Start a run over the queue (`{}`) or one request (`{ request_id }`). 202; 404 without an AI provider, 409 if a run is going or the request isn't pending. |
 | `POST /api/admin/backfill-rule-triage` | Re-checks every never-decided `triaging` finding against the auto-triage rules; returns `{ checked, closed, byRule }`. |
+| `GET /api/config/warnings` | `{ warnings }`: configuration problems found at startup that didn't stop the service, such as deprecated `OPENROUTER_*` variables. Shown on `/admin`. |
 | `GET /api/playbook` | `{ entries, registry }`: active entries first, then retired, plus the homelab registry. `is_default` marks an active entry that is still shipped default text; it is also true for every retired entry, so only active ones should be labelled. |
 | `GET /api/playbook/proposals` | Proposals, newest first (`status=pending\|accepted\|rejected`, optional), each with the findings cited as evidence (`missing_evidence_count` counts cited findings that no longer exist) and the entry it would change. |
 | `POST /api/playbook/proposals` | Add an entry yourself: `{ title, body }`. |

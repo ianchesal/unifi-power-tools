@@ -36,7 +36,9 @@ Provider-neutral `AI_*` variables replace `OPENROUTER_*`:
   the existing "set without the key" errors), plus one startup warning naming
   the replacements. A later version moves them to `REMOVED_ENV_VARS`.
 - `AiConfig` is a union on `provider`. Non-fatal problems go into
-  `Config.warnings`, which `start()` logs at warn level: the deprecated path,
+  `Config.warnings`, which `start()` logs at warn level and
+  `GET /api/config/warnings` serves to a Configuration warnings card on `/admin`
+  (so a warning never carries a secret): the deprecated path,
   and a LiteLLM `http://` base URL to a non-loopback host (`localhost`,
   `127.0.0.0/8`, `[::1]`) with a key set, whose key travels unencrypted.
   Redirects stay refused (`redirect: 'error'`).

@@ -1,4 +1,4 @@
-import { Loader2, Play } from 'lucide-react';
+import { Loader2, Play, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
@@ -59,6 +59,33 @@ const PROVIDER_PHRASE: Record<AiProvider, string> = {
   openrouter: 'through OpenRouter',
   litellm: 'through your LiteLLM proxy',
 };
+
+// Startup config problems that didn't stop the service, such as deprecated
+// variables. Renders nothing when there are none (or the list can't be read).
+function ConfigWarningsCard() {
+  const { key } = useRefresh();
+  const warnings = useLatest(() => fetchJson<{ warnings: string[] }>('/api/config/warnings'), [key]).data?.warnings;
+  if (!warnings?.length) return null;
+
+  return (
+    <Card className="border-warning/40">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <TriangleAlert className="size-4 text-warning" aria-hidden />
+          Configuration warnings
+        </CardTitle>
+        <CardDescription>The service started, but its environment needs attention. Fix these and restart.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ul className="grid list-disc gap-1 pl-5 text-sm">
+          {warnings.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
 
 function AiAnalysisCard() {
   const { key } = useRefresh();
@@ -121,6 +148,7 @@ export function AdminPage() {
     <>
       <PageHeader title="Admin" subtitle="Maintenance actions for unifi-power-tools" />
       <div className="grid max-w-3xl gap-6 p-4 md:p-6">
+        <ConfigWarningsCard />
         <AiAnalysisCard />
         <Card>
           <CardHeader>
