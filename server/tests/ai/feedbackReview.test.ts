@@ -327,6 +327,36 @@ describe('reviewFeedback', () => {
     });
   });
 
+  describe('length caps', () => {
+    it('skips an add and an edit over the cap, keeping the clipped text, and files neither', async () => {
+      const { lensDb, eventsDb } = setup();
+      const e = entry(lensDb, 'Backups', 'old text');
+      const client = fakeClient([
+        answers(
+          reviewJson([
+            proposal({ title: 'a'.repeat(130) }),
+            proposal({ op: 'edit', entry_id: e.id, title: 'Backups', body: 'b'.repeat(1001) }),
+          ])
+        ),
+      ]);
+      const result = await reviewFeedback(aiDeps(lensDb, eventsDb, client), now);
+      expect(result).toMatchObject({ outcome: 'reviewed', created: 0, skipped: 2 });
+      expect(aiProposals(lensDb)).toEqual([]);
+      expect(latestFeedbackReview(lensDb)?.skipped).toEqual([
+        expect.objectContaining({ op: 'add', title: 'a'.repeat(120), reason: 'title over 120 characters' }),
+        expect.objectContaining({ op: 'edit', body: 'b'.repeat(1000), reason: 'body over 1000 characters' }),
+      ]);
+    });
+
+    it('files a body of exactly 1000 characters', async () => {
+      const { lensDb, eventsDb } = setup();
+      const client = fakeClient([answers(reviewJson([proposal({ body: ` ${'b'.repeat(1000)} ` })]))]);
+      const result = await reviewFeedback(aiDeps(lensDb, eventsDb, client), now);
+      expect(result).toMatchObject({ created: 1, skipped: 0 });
+      expect(aiProposals(lensDb)[0].body).toBe('b'.repeat(1000));
+    });
+  });
+
   it('checks the first 5 proposals and skips the rest as over limit', async () => {
     const { lensDb, eventsDb } = setup();
     const seven = Array.from({ length: 7 }, (_, i) => proposal({ title: `Entry ${i}` }));

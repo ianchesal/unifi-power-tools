@@ -266,13 +266,13 @@ const FEEDBACK_FIELDS = `Your answer has:
   - \`op\`: \`add\`, \`edit\` or \`retire\`.
   - \`entry_id\`: the "Site knowledge" entry an \`edit\` or \`retire\` changes; null for an \`add\`.
   - \`title\`: at most 120 characters.
-  - \`body\`: the entry text, at most 1000 characters. For a \`retire\`, the entry's own text is kept, so say briefly why it should go.
+  - \`body\`: the entry text, at most 1000 characters. For an \`edit\`, \`title\` and \`body\` are the complete replacement text, never a diff or only the changed part. Don't propose an edit whose full new text won't fit in 1000 characters; describe it in \`summary\` instead. For a \`retire\`, the entry's own text is kept, so say briefly why it should go.
   - \`rationale\`: why the operator's decisions support it, at most 500 characters.
   - \`finding_ids\` and \`history_ids\`: the rows it is based on, only ids from the block.
 - \`registry_candidates\`: at most 5, each with \`host\` (at most 120 characters), \`port\` (null when there is no single port), \`service\` (at most 120 characters) and \`why\` (at most 300 characters).
 - \`summary\`: one or two lines for the operator, at most 300 characters.
 
-Longer text is cut off at these limits.`;
+A proposal whose \`title\` or \`body\` is over its limit is not filed. Other longer text is cut off at these limits.`;
 
 const FEEDBACK_RULES_HEADING = '## Rules for proposals';
 

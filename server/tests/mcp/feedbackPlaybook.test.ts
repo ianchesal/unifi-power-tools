@@ -110,6 +110,12 @@ describe('feedback review playbook', () => {
     expect(FEEDBACK_REVIEW_CORE).toMatch(/empty `proposals`/);
   });
 
+  it('says an edit is the whole new text and an over-long proposal is not filed', () => {
+    expect(FEEDBACK_REVIEW_CORE).toMatch(/complete replacement text, never a diff/);
+    expect(FEEDBACK_REVIEW_CORE).toMatch(/won't fit in 1000 characters; describe it in `summary`/);
+    expect(FEEDBACK_REVIEW_CORE).toMatch(/over its limit is not filed/);
+  });
+
   it('starts with the job and ends with site knowledge, marking defaults', () => {
     const text = assembleFeedbackPlaybook(ARGS);
     expect(text.startsWith(FEEDBACK_REVIEW_CORE)).toBe(true);

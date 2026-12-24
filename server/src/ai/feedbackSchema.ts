@@ -57,20 +57,40 @@ export const FEEDBACK_JSON_SCHEMA = object({
 
 const capped = (max: number) => z.string().transform((text) => clean(text, max));
 
+// An add's or edit's title and body are the entry's whole text, so cutting them
+// would file text the model never meant. Over its cap, a proposal is marked
+// (overCap) for the caller to skip, its text clipped only for the skipped copy.
+// A retire's text comes from the entry, so its own is never checked.
+function overCap(op: ProposalOp, title: string, body: string): string | null {
+  if (op === 'retire') return null;
+  if (title.length > TITLE_MAX_CHARS) return `title over ${TITLE_MAX_CHARS} characters`;
+  if (body.length > BODY_MAX_CHARS) return `body over ${BODY_MAX_CHARS} characters`;
+  return null;
+}
+
+const trimmed = z.string().transform((text) => text.trim());
+
 // Mirrors FEEDBACK_JSON_SCHEMA: not every provider enforces it. The item limit
 // is applied after parsing, so a long answer is cut rather than rejected.
 const modelReview = z.strictObject({
   observations: capped(OBSERVATIONS_MAX_CHARS),
   proposals: z.array(
-    z.strictObject({
-      op: z.enum(OPS),
-      entry_id: z.int().nullable(),
-      title: capped(TITLE_MAX_CHARS),
-      body: capped(BODY_MAX_CHARS),
-      rationale: capped(RATIONALE_MAX_CHARS).pipe(z.string().min(1, 'blank')),
-      finding_ids: z.array(z.int()),
-      history_ids: z.array(z.int()),
-    })
+    z
+      .strictObject({
+        op: z.enum(OPS),
+        entry_id: z.int().nullable(),
+        title: trimmed,
+        body: trimmed,
+        rationale: capped(RATIONALE_MAX_CHARS).pipe(z.string().min(1, 'blank')),
+        finding_ids: z.array(z.int()),
+        history_ids: z.array(z.int()),
+      })
+      .transform((p) => ({
+        ...p,
+        title: p.title.slice(0, TITLE_MAX_CHARS),
+        body: p.body.slice(0, BODY_MAX_CHARS),
+        overCap: overCap(p.op, p.title, p.body),
+      }))
   ),
   registry_candidates: z.array(
     z.strictObject({

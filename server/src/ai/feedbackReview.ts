@@ -56,6 +56,7 @@ const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 // Why this proposal must not be filed, or null. Read against the live database,
 // which already holds this answer's earlier survivors.
 function skipReason(db: LensDb, input: FeedbackInput, p: ModelProposal): string | null {
+  if (p.overCap) return p.overCap;
   if (p.op === 'add') {
     if (p.entry_id !== null) return 'add must not name an entry_id';
   } else {

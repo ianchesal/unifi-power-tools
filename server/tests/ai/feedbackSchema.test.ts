@@ -38,7 +38,12 @@ function parsed(value: unknown) {
 
 describe('parseFeedbackReview', () => {
   it('parses a valid answer', () => {
-    expect(parsed(answer())).toEqual({ ok: true, ...answer(), overLimit: [] });
+    expect(parsed(answer())).toEqual({
+      ok: true,
+      ...answer(),
+      proposals: [{ ...proposal(), overCap: null }],
+      overLimit: [],
+    });
   });
 
   it('unwraps a fence around the whole answer', () => {
@@ -91,6 +96,30 @@ describe('parseFeedbackReview', () => {
     expect(result.proposals.map((p) => p.title)).toEqual(titles.slice(0, 5));
     expect(result.overLimit.map((p) => p.title)).toEqual(titles.slice(5));
     expect(result.registry_candidates.map((c) => c.host)).toEqual(titles.slice(0, 5));
+  });
+
+  it.each([
+    ['add', 'title', 121, 'title over 120 characters'],
+    ['add', 'body', 1001, 'body over 1000 characters'],
+    ['edit', 'title', 121, 'title over 120 characters'],
+    ['edit', 'body', 1001, 'body over 1000 characters'],
+    ['add', 'title', 120, null],
+    ['add', 'body', 1000, null],
+    ['retire', 'body', 1001, null],
+  ] as const)('an %s with a %s of %i trimmed characters is over its cap: %s', (op, field, length, reason) => {
+    const text = `  ${'a'.repeat(length)}  `;
+    const [p] = parsed(answer({ proposals: [proposal({ op, entry_id: op === 'add' ? null : 1, [field]: text })] })).proposals;
+    expect(p.overCap).toBe(reason);
+    expect(p[field].length).toBe(Math.min(length, field === 'title' ? 120 : 1000));
+  });
+
+  it('marks a proposal past the item limit that is over its cap', () => {
+    const result = parsed(
+      answer({
+        proposals: [...Array.from({ length: 5 }, () => proposal()), proposal({ title: 'a'.repeat(121) })],
+      })
+    );
+    expect(result.overLimit[0].overCap).toBe('title over 120 characters');
   });
 
   it('trims and clips every string to its cap', () => {

@@ -286,7 +286,8 @@ Optional: `config.ai` is null without `OPENROUTER_API_KEY`. Design:
   and recently rejected proposals, all in one `<untrusted_feedback>` block;
   never event messages, raw CEF, firewall rules, client networks or
   `TRUSTED_ADMIN_NAMES`. At most 5 proposals and 5 registry candidates, strings
-  capped, `max_tokens` 4000. It only creates pending `ai` proposals (with
+  capped (a proposal over its title or body cap is skipped, not cut, in
+  `feedbackSchema.ts`, never the store), `max_tokens` 4000. It only creates pending `ai` proposals (with
   `proposed_via`), skipping invalid or repeated ones with a reason, marks the
   sent rows, and records an `ai_feedback_reviews` row; a failed call marks
   nothing. The prompt (`FEEDBACK_REVIEW_CORE` in `core.ts`) names no tool.

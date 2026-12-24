@@ -497,10 +497,12 @@ Event messages, raw CEF, firewall rules, client networks and
 `TRUSTED_ADMIN_NAMES` are not sent.
 
 The answer holds at most 5 proposals and 5 registry candidates, each text field
-capped in length (a proposal body at 1000 characters). Every proposal is filed as
+capped in length. Longer text is cut off, except a proposal's title (120
+characters) and body (1000): an edit's text replaces the entry's whole text, so
+an over-long proposal is skipped rather than cut. Every proposal is filed as
 **pending**: you accept, edit or reject it on the Playbook page as usual. A
-proposal that names a retired or unknown entry, cites a finding it wasn't sent, or
-repeats an existing one is skipped, and the Last feedback review card shows it
+proposal that is over those limits, names a retired or unknown entry, cites a
+finding it wasn't sent, or repeats an existing one is skipped, and the Last feedback review card shows it
 with the reason so you can add it by hand. Registry candidates are only shown;
 the services file is yours to edit. The reviewed decisions are marked as
 considered whether or not they led to a proposal. A failed call marks nothing.
