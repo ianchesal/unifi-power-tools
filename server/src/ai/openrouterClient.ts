@@ -2,9 +2,6 @@ import type { AiConfig } from '../config.js';
 import { VERDICT_JSON_SCHEMA } from './verdictSchema.js';
 
 const API = 'https://openrouter.ai/api/v1';
-// Room for the longest answer the schema allows (reasoning alone is up to 4000
-// characters), so a cut-off answer means a runaway model, not a tight cap.
-const MAX_TOKENS = 2500;
 const QUOTE_LIMIT = 300;
 const BAD_FINISH_REASONS = new Set(['length', 'content_filter', 'error']);
 
@@ -35,9 +32,24 @@ export interface Completion {
   usage: { tokens_in: number; tokens_cached: number; tokens_out: number; cost_usd: number };
 }
 
+export interface CallOptions {
+  schemaName: string;
+  schema: object;
+  maxTokens: number;
+}
+
+// The analysis verdict. 2500 is room for the longest answer the schema allows
+// (reasoning alone is up to 4000 characters), so a cut-off answer means a
+// runaway model, not a tight cap.
+const DEFAULT_OPTIONS: CallOptions = {
+  schemaName: 'triage_verdict',
+  schema: VERDICT_JSON_SCHEMA,
+  maxTokens: 2500,
+};
+
 export interface OpenRouterClient {
   model: string;
-  complete(system: string, user: string): Promise<Completion>;
+  complete(system: string, user: string, opts?: CallOptions): Promise<Completion>;
 }
 
 export function classifyHttpError(status: number, bodyText: string): ErrorKind {
@@ -165,7 +177,7 @@ export function createOpenRouterClient(
     return params;
   }
 
-  function readCompletion(status: number, text: string): Completion {
+  function readCompletion(status: number, text: string, maxTokens: number): Completion {
     const body = parseJson(text);
     const usage = readUsage(body?.usage);
     const invalid = (what: string, detail = text, retryable = true) =>
@@ -180,7 +192,7 @@ export function createOpenRouterClient(
     const choice = body?.choices?.[0];
     if (!choice) throw invalid('returned no choices');
     if (choice.finish_reason === 'length') {
-      throw invalid(`stopped at the ${MAX_TOKENS}-token output limit`, text, false);
+      throw invalid(`stopped at the ${maxTokens}-token output limit`, text, false);
     }
     if (BAD_FINISH_REASONS.has(choice.finish_reason)) {
       throw invalid(`stopped with finish_reason ${choice.finish_reason}`);
@@ -198,6 +210,7 @@ export function createOpenRouterClient(
   async function attempt(
     system: string,
     user: string,
+    opts: CallOptions,
     sent: 'none' | 'low' | null
   ): Promise<Completion> {
     try {
@@ -206,10 +219,10 @@ export function createOpenRouterClient(
         provider: { zdr: true, require_parameters: true },
         response_format: {
           type: 'json_schema',
-          json_schema: { name: 'triage_verdict', strict: true, schema: VERDICT_JSON_SCHEMA },
+          json_schema: { name: opts.schemaName, strict: true, schema: opts.schema },
         },
         ...(sent && { reasoning: { effort: sent } }),
-        max_tokens: MAX_TOKENS,
+        max_tokens: opts.maxTokens,
         messages: [
           {
             role: 'system',
@@ -220,18 +233,22 @@ export function createOpenRouterClient(
       });
       // Remembered only once accepted: 'low' bills reasoning on every call.
       if (sent === 'low') effort = 'low';
-      return readCompletion(status, text);
+      return readCompletion(status, text, opts.maxTokens);
     } catch (err) {
       if (!(err instanceof OpenRouterError) || err.kind !== 'reasoning_effort') throw err;
       // A model with mandatory reasoning rejects 'none'.
-      if (sent === 'none') return attempt(system, user, 'low');
+      if (sent === 'none') return attempt(system, user, opts, 'low');
       throw new OpenRouterError('account', err.message, err.status);
     }
   }
 
-  async function complete(system: string, user: string): Promise<Completion> {
+  async function complete(
+    system: string,
+    user: string,
+    opts: CallOptions = DEFAULT_OPTIONS
+  ): Promise<Completion> {
     const params = await supportedParameters();
-    return attempt(system, user, params.includes('reasoning') ? effort : null);
+    return attempt(system, user, opts, params.includes('reasoning') ? effort : null);
   }
 
   return { model: cfg.model, complete };

@@ -90,6 +90,29 @@ describe('createOpenRouterClient', () => {
     ]);
   });
 
+  const REVIEW = { schemaName: 'feedback_review', schema: { type: 'object' }, maxTokens: 4000 };
+
+  it("sends the caller's schema, name and cap", async () => {
+    const s = stub([() => res(200, OK)]);
+    await createOpenRouterClient(CFG, s.fetchImpl).complete('s', 'u', REVIEW);
+    const [body] = s.bodies();
+    expect(body.response_format.json_schema).toEqual({
+      name: 'feedback_review',
+      strict: true,
+      schema: { type: 'object' },
+    });
+    expect(body.max_tokens).toBe(4000);
+  });
+
+  it('a cut-off names the cap that was sent', async () => {
+    const s = stub([() => res(200, choice({ finish_reason: 'length' }))]);
+    const err = await failure(
+      createOpenRouterClient(CFG, s.fetchImpl).complete('s', 'u', REVIEW),
+    );
+    expect(err.message).toMatch(/^OpenRouter stopped at the 4000-token output limit/);
+    expect(err.retryable).toBe(false);
+  });
+
   it('exposes the configured model', () => {
     expect(createOpenRouterClient(CFG, stub([]).fetchImpl).model).toBe(CFG.model);
   });

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { analyzeRequestDetailed } from '../../src/ai/analyzeRequest.js';
 import { OpenRouterError } from '../../src/ai/openrouterClient.js';
 import { createAiRunner, eligibleRequests, undecidedRequests } from '../../src/ai/runner.js';
 import { guardrailContextFor } from '../../src/analysis/guardrailContext.js';
@@ -16,6 +17,12 @@ import {
   silentLogger,
   verdictJson,
 } from './fakes.js';
+
+// The real analyzer, spied on so one test can call the runner's wrapped client.
+vi.mock('../../src/ai/analyzeRequest.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/ai/analyzeRequest.js')>();
+  return { ...actual, analyzeRequestDetailed: vi.fn(actual.analyzeRequestDetailed) };
+});
 
 const REJECTED_AT = '2026-06-21T00:00:00.000Z';
 const ip = (n: number) => `198.51.100.${n}`;
@@ -115,6 +122,21 @@ describe('eligibility', () => {
 });
 
 describe('createAiRunner', () => {
+  it("forwards a call's options through its cost-counting client", async () => {
+    const { lensDb, eventsDb } = setup(1);
+    const client = fakeClient([closes]);
+    const opts = { schemaName: 'feedback_review', schema: { type: 'object' }, maxTokens: 4000 };
+    vi.mocked(analyzeRequestDetailed).mockImplementationOnce(async (deps) => {
+      await deps.client.complete('s', 'u', opts);
+      return { outcome: 'skipped', error: null };
+    });
+    const runner = createAiRunner(aiDeps(lensDb, eventsDb, client));
+    runner.start({});
+    await runner.idle();
+
+    expect(client.calls).toEqual([{ system: 's', user: 'u', opts }]);
+  });
+
   it('starts idle', () => {
     const { lensDb, eventsDb } = setup(0);
     const runner = createAiRunner(aiDeps(lensDb, eventsDb, fakeClient([closes])));

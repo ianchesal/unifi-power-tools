@@ -14,7 +14,7 @@ import {
   analyzeRequestDetailed,
   sanitiser,
 } from './analyzeRequest.js';
-import { OpenRouterError } from './openrouterClient.js';
+import { type CallOptions, OpenRouterError } from './openrouterClient.js';
 
 // One log line per request, so the server log says what a run did without the
 // database. `error` was sanitised by the analyzer: one line, key-free, bounded.
@@ -134,9 +134,9 @@ export function createAiRunner(deps: AiDeps): {
     // Counts what this run spends, call by call, whatever becomes of the request.
     const client = {
       model: deps.client.model,
-      complete: async (system: string, user: string) => {
+      complete: async (system: string, user: string, opts?: CallOptions) => {
         try {
-          const completion = await deps.client.complete(system, user);
+          const completion = await deps.client.complete(system, user, opts);
           status.cost_usd += completion.usage.cost_usd;
           answeredBy = completion.model;
           return completion;
