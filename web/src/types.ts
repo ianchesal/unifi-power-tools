@@ -26,9 +26,9 @@ export interface AnalysisRequest {
   why_now: string | null;
   cited_entries: string | null; // JSON number[]
   is_recheck: number; // 0 | 1
-  // 'claude_code' or 'openrouter:<slug>'; null on verdicts from before this was recorded.
+  // 'claude_code', 'openrouter:<slug>' or 'litellm:<model>'; null on verdicts from before this was recorded.
   analyzed_by: string | null;
-  // OpenRouter usage, summed over every attempt on this request.
+  // AI provider usage, summed over every attempt on this request.
   tokens_in: number | null;
   tokens_cached: number | null;
   tokens_out: number | null;
@@ -232,11 +232,11 @@ export interface PlaybookProposal {
   missing_evidence_count: number;
   // The entry an edit or retire acts on, as it is now; null for an add.
   current: { title: string; body: string; status: PlaybookEntry['status'] } | null;
-  // openrouter:<model> for a proposal filed by a feedback review, else null.
+  // openrouter:<model> or litellm:<model> for a proposal filed by a feedback review, else null.
   proposed_via: string | null;
 }
 
-// GET /api/ai/run: server-side AI analysis, off without an OpenRouter key.
+// GET /api/ai/run: server-side AI analysis, off without an AI provider.
 export interface RunStatus {
   state: 'idle' | 'running';
   kind: 'queue' | 'single' | 'feedback' | null;
@@ -257,8 +257,11 @@ export interface RunStatus {
   feedback: { rows_sent: number; proposals_created: number; proposals_skipped: number } | null;
 }
 
+export type AiProvider = 'openrouter' | 'litellm';
+
 export interface AiRunInfo {
   ai_enabled: boolean;
+  provider: AiProvider | null;
   model: string | null;
   run: RunStatus | null;
   total_cost_usd: number;

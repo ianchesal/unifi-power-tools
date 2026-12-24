@@ -9,9 +9,9 @@ import type { LensDb } from '../db/lensDb.js';
 import { createProposal, listEntries, listProposals, ProposalError } from '../db/playbookStore.js';
 import { createLogger } from '../logger.js';
 import { type AiDeps, sanitiser } from './analyzeRequest.js';
+import { AiError, type CallOptions, type Completion } from './client.js';
 import { buildFeedbackInput, type FeedbackInput } from './feedbackInput.js';
 import { FEEDBACK_JSON_SCHEMA, type ModelProposal, parseFeedbackReview } from './feedbackSchema.js';
-import { type CallOptions, type Completion, OpenRouterError } from './openrouterClient.js';
 
 // One AI review of the operator's unreviewed decisions: one call (retried once
 // on unusable output, unless it was cut off), then every proposal is checked
@@ -128,7 +128,7 @@ export async function reviewFeedback(deps: AiDeps, nowIso: () => string): Promis
     usage.cost_usd += u.cost_usd;
   };
   const rowsSent = input.rows.length;
-  let model = `openrouter:${client.model}`;
+  let model = `${client.provider}:${client.model}`;
 
   const log = (created: number, skipped: number, error: string | null) =>
     logger.info(
@@ -143,9 +143,9 @@ export async function reviewFeedback(deps: AiDeps, nowIso: () => string): Promis
         completion = await client.complete(input.system, input.user, FEEDBACK_CALL);
       } catch (err) {
         // A call can be billed and still fail (a refusal, a cut-off answer).
-        if (err instanceof OpenRouterError && err.usage) addUsage(err.usage);
+        if (err instanceof AiError && err.usage) addUsage(err.usage);
         if (
-          err instanceof OpenRouterError &&
+          err instanceof AiError &&
           err.kind === 'invalid_output' &&
           err.retryable &&
           call < MAX_CALLS
@@ -156,7 +156,7 @@ export async function reviewFeedback(deps: AiDeps, nowIso: () => string): Promis
       }
       addUsage(completion.usage);
       // The provider names the answering model: it is stored and logged, so redacted.
-      model = `openrouter:${redact(completion.model)}`;
+      model = `${client.provider}:${redact(completion.model)}`;
       answer = parseFeedbackReview(completion.content);
       if (answer.ok) break;
     }
@@ -255,7 +255,7 @@ export async function reviewFeedback(deps: AiDeps, nowIso: () => string): Promis
     if (err instanceof ReviewFailure) {
       kind = err.kind;
       error = sanitise(err.message);
-    } else if (err instanceof OpenRouterError) {
+    } else if (err instanceof AiError) {
       kind =
         err.kind === 'account'
           ? 'account'

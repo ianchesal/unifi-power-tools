@@ -4,12 +4,14 @@ import { fileURLToPath } from 'node:url';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { createOpenRouterClient, type OpenRouterClient } from './ai/openrouterClient.js';
+import type { AiClient } from './ai/client.js';
+import { createAiClient } from './ai/createAiClient.js';
 import { createAiRunner } from './ai/runner.js';
 import { type RunnerDeps, runHourlyChecks, runRuleTriageBackfill } from './analysis/runner.js';
 import { type Ai, createAiRouter } from './api/ai.js';
 import { createAnalysisRequestsRouter } from './api/analysisRequests.js';
 import { createAuthRouter, requireJsonOnWrites, requireSession } from './api/auth.js';
+import { createConfigRouter } from './api/config.js';
 import { createEventsRouter } from './api/events.js';
 import { createFindingsRouter } from './api/findings.js';
 import { createPlaybookRouter } from './api/playbook.js';
@@ -31,8 +33,8 @@ export interface AppDeps {
   runnerDeps: RunnerDeps;
   listener: Pick<SyslogListener, 'bound' | 'droppedCount'>;
   unifiClient: IUnifiClient | null;
-  // Replaces the OpenRouter client config.ai would build (tests); null is off.
-  aiClient?: OpenRouterClient | null;
+  // Replaces the AI client config.ai would build (tests); null is off.
+  aiClient?: AiClient | null;
   logger?: Logger;
 }
 
@@ -89,8 +91,8 @@ export function createApp(deps: AppDeps, config: Config) {
 
   let ai: Ai = null;
   if (config.ai) {
-    const { apiKey, model } = config.ai;
-    const client = deps.aiClient === undefined ? createOpenRouterClient(config.ai) : deps.aiClient;
+    const { apiKey, model, provider } = config.ai;
+    const client = deps.aiClient === undefined ? createAiClient(config.ai) : deps.aiClient;
     if (client) {
       const runner = createAiRunner({
         lensDb,
@@ -99,10 +101,10 @@ export function createApp(deps: AppDeps, config: Config) {
         homelabServices,
         client,
         trustedAdminNames: config.trustedAdminNames,
-        redact: (s) => s.replaceAll(apiKey, '[redacted]'),
+        redact: (s) => (apiKey ? s.replaceAll(apiKey, '[redacted]') : s),
         logger: deps.logger,
       });
-      ai = { runner, model };
+      ai = { runner, model, provider };
     }
   }
 
@@ -170,6 +172,7 @@ export function createApp(deps: AppDeps, config: Config) {
   app.use('/api', createFindingsRouter(lensDb, eventsDb, homelabServices));
   app.use('/api', createAnalysisRequestsRouter(lensDb, eventsDb));
   app.use('/api', createAiRouter(lensDb, ai));
+  app.use('/api', createConfigRouter(config.warnings));
   app.use('/api/playbook', createPlaybookRouter(lensDb, homelabServices));
 
   app.post('/api/analysis/run', (_req, res) => {

@@ -1,4 +1,4 @@
-import { Loader2, Play } from 'lucide-react';
+import { Loader2, Play, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
@@ -21,7 +21,7 @@ import { useAiRun } from '@/lib/aiRun';
 import { useRefresh } from '@/lib/refresh';
 import { useLatest } from '@/lib/useLatest';
 import { PageHeader } from '@/shell/PageHeader';
-import type { QueueStats, RunStatus } from '@/types';
+import type { AiProvider, QueueStats, RunStatus } from '@/types';
 
 interface BackfillResult {
   checked: number;
@@ -55,6 +55,38 @@ function lastRunText(run: RunStatus | null): string {
   return `Last run ${relativeTime(run.finished_at) ?? 'at an unknown time'}: ${run.done} analyzed, ${run.closed} closed, ${run.attention} need you, ${run.rejected} rejected, ${run.failed} failed · ${formatUsd(run.cost_usd)}`;
 }
 
+const PROVIDER_PHRASE: Record<AiProvider, string> = {
+  openrouter: 'through OpenRouter',
+  litellm: 'through your LiteLLM proxy',
+};
+
+// Startup config problems that didn't stop the service, such as deprecated
+// variables. Renders nothing when there are none (or the list can't be read).
+function ConfigWarningsCard() {
+  const { key } = useRefresh();
+  const warnings = useLatest(() => fetchJson<{ warnings: string[] }>('/api/config/warnings'), [key]).data?.warnings;
+  if (!warnings?.length) return null;
+
+  return (
+    <Card className="border-warning/40">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <TriangleAlert className="size-4 text-warning" aria-hidden />
+          Configuration warnings
+        </CardTitle>
+        <CardDescription>The service started, but its environment needs attention. Fix these and restart.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ul className="grid list-disc gap-1 pl-5 text-sm">
+          {warnings.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
 function AiAnalysisCard() {
   const { key } = useRefresh();
   const { info } = useAiRun();
@@ -66,7 +98,7 @@ function AiAnalysisCard() {
       <CardHeader>
         <CardTitle>AI analysis</CardTitle>
         <CardDescription>
-          Sends findings still waiting on AI to {info.model} through OpenRouter, which closes each one or marks it as needing you.
+          Sends findings still waiting on AI to {info.model} {PROVIDER_PHRASE[info.provider ?? 'openrouter']}, which closes each one or marks it as needing you.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-1 text-sm">
@@ -116,6 +148,7 @@ export function AdminPage() {
     <>
       <PageHeader title="Admin" subtitle="Maintenance actions for unifi-power-tools" />
       <div className="grid max-w-3xl gap-6 p-4 md:p-6">
+        <ConfigWarningsCard />
         <AiAnalysisCard />
         <Card>
           <CardHeader>

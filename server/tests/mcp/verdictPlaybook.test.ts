@@ -126,7 +126,7 @@ describe('verdict playbook', () => {
 
   it('tells MCP sessions previous_automated_attempt is information, not something to reword around', () => {
     expect(CONTEXT_BUNDLE_MCP).toMatch(
-      /`previous_automated_attempt`: the last failed server-side \(OpenRouter\) attempt on this request/
+      /`previous_automated_attempt`: the last failed server-side \(AI provider\) attempt on this request/
     );
     expect(CONTEXT_BUNDLE_MCP).toContain('make the same decision the guardrails would');
     expect(assemblePlaybook(OPTS)).toContain(CONTEXT_BUNDLE_MCP);

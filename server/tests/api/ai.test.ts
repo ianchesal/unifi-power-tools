@@ -1,9 +1,10 @@
 import request from 'supertest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { OpenRouterError } from '../../src/ai/openrouterClient.js';
+import { AiError } from '../../src/ai/client.js';
+import { createLitellmClient } from '../../src/ai/litellmClient.js';
 import { applyTrigger } from '../../src/analysis/findings.js';
 import { humanClose } from '../../src/analysis/pipeline.js';
-import { recordAiVerdict } from '../../src/db/analysisRequestsStore.js';
+import { getAnalysisRequest, recordAiVerdict } from '../../src/db/analysisRequestsStore.js';
 import { upsertFinding } from '../../src/db/findingsStore.js';
 import type { LensDb } from '../../src/db/lensDb.js';
 import type { Logger } from '../../src/logger.js';
@@ -19,7 +20,10 @@ import {
 import { appDeps, baseConfig, loginAgent } from '../helpers.js';
 
 const KEY = 'sk-or-test-0123456789';
-const aiConfig = { ...baseConfig, ai: { apiKey: KEY, model: 'test/model', timeoutMs: 1000 } };
+const aiConfig = {
+  ...baseConfig,
+  ai: { provider: 'openrouter' as const, apiKey: KEY, model: 'test/model', timeoutMs: 1000 },
+};
 const closes = () => completion(verdictJson(), 0.002);
 
 async function setup(overrides: Partial<AppDeps> = {}, config = aiConfig) {
@@ -71,7 +75,7 @@ describe('/api/ai/run', () => {
   it('AI off: GET says disabled, POST 404', async () => {
     const { agent } = await setup({}, baseConfig);
     const got = await agent.get('/api/ai/run');
-    expect(got.body).toEqual({ ai_enabled: false, model: null, run: null, total_cost_usd: 0 });
+    expect(got.body).toEqual({ ai_enabled: false, provider: null, model: null, run: null, total_cost_usd: 0 });
     const posted = await agent.post('/api/ai/run').send({});
     expect(posted.status).toBe(404);
     expect(posted.body).toEqual({ error: 'AI analysis is not configured' });
@@ -88,6 +92,7 @@ describe('/api/ai/run', () => {
     const res = await finishedRun(agent);
     expect(res.body).toMatchObject({
       ai_enabled: true,
+      provider: 'openrouter',
       model: 'test/model',
       total_cost_usd: 0.002,
       run: { state: 'idle', done: 1, closed: 1 },
@@ -166,13 +171,17 @@ describe('/api/ai/run', () => {
         throw new Error(`unexpected, with ${KEY}`);
       },
       () => {
-        throw new OpenRouterError('account', `rejected header Bearer ${KEY}`);
+        throw new AiError('account', `rejected header Bearer ${KEY}`);
       },
     ]);
     let current = client;
     const { deps, agent } = await setup({
       logger,
-      aiClient: { model: client.model, complete: (s, u) => current.complete(s, u) },
+      aiClient: {
+        provider: client.provider,
+        model: client.model,
+        complete: (s, u) => current.complete(s, u),
+      },
     });
     const first = queuedFor(deps.lensDb, '198.51.100.1');
     queuedFor(deps.lensDb, '198.51.100.2');
@@ -310,5 +319,144 @@ describe('POST /api/ai/feedback-review', () => {
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: 'body must be {}' });
     expect((await agent.get('/api/ai/run')).body.run).toMatchObject({ kind: null });
+  });
+});
+
+describe('LiteLLM provider', () => {
+  const litellm = {
+    provider: 'litellm' as const,
+    baseUrl: 'http://litellm.internal:4000',
+    apiKey: null,
+    model: 'triage',
+    timeoutMs: 1000,
+  };
+  const litellmConfig = { ...baseConfig, ai: litellm };
+
+  // A LiteLLM proxy answering in order; the last reply repeats.
+  function proxy(replies: (() => Response)[]) {
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      urls.push(url);
+      const next = replies.length > 1 ? replies.shift() : replies[0];
+      return (next as () => Response)();
+    }) as unknown as typeof fetch;
+    return { client: createLitellmClient(litellm, fetchImpl), urls };
+  }
+  const answer = (content: string, cost = '0.0025') => () =>
+    new Response(
+      JSON.stringify({
+        model: 'vendor/answering-model',
+        choices: [{ finish_reason: 'stop', message: { content } }],
+        usage: { prompt_tokens: 800, completion_tokens: 90 },
+      }),
+      { status: 200, headers: { 'x-litellm-response-cost': cost } }
+    );
+  const status = (code: number) => () => new Response('{"error":"nope"}', { status: code });
+
+  it('GET names the provider', async () => {
+    const { agent } = await setup({ aiClient: proxy([answer(verdictJson())]).client }, litellmConfig);
+    expect((await agent.get('/api/ai/run')).body).toMatchObject({
+      ai_enabled: true,
+      provider: 'litellm',
+      model: 'triage',
+    });
+  });
+
+  it('a run records litellm:<answering model> and the header cost', async () => {
+    const { client, urls } = proxy([answer(verdictJson())]);
+    const { deps, agent } = await setup({ aiClient: client }, litellmConfig);
+    const request = queuedFor(deps.lensDb, '198.51.100.1');
+
+    expect((await agent.post('/api/ai/run').send({})).status).toBe(202);
+    const res = await finishedRun(agent);
+    expect(res.body).toMatchObject({ total_cost_usd: 0.0025, run: { done: 1, closed: 1 } });
+    expect(urls).toEqual(['http://litellm.internal:4000/chat/completions']);
+    expect(getAnalysisRequest(deps.lensDb, request.id)).toMatchObject({
+      status: 'answered',
+      analyzed_by: 'litellm:vendor/answering-model',
+      cost_usd: 0.0025,
+      tokens_in: 800,
+      tokens_out: 90,
+    });
+  });
+
+  it('a run with no cost header records 0', async () => {
+    const noCost = () =>
+      new Response(
+        JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: verdictJson() } }] }),
+        { status: 200 }
+      );
+    const { deps, agent } = await setup({ aiClient: proxy([noCost]).client }, litellmConfig);
+    const request = queuedFor(deps.lensDb, '198.51.100.1');
+    await agent.post('/api/ai/run').send({});
+    expect((await finishedRun(agent)).body.run).toMatchObject({ closed: 1, cost_usd: 0 });
+    expect(getAnalysisRequest(deps.lensDb, request.id)).toMatchObject({
+      analyzed_by: 'litellm:triage',
+      cost_usd: 0,
+    });
+  });
+
+  it.each([400, 401])('HTTP %d stops the run as an account error', async (code) => {
+    const { client, urls } = proxy([status(code)]);
+    const { deps, agent } = await setup({ aiClient: client }, litellmConfig);
+    queuedFor(deps.lensDb, '198.51.100.1');
+    queuedFor(deps.lensDb, '198.51.100.2');
+    await agent.post('/api/ai/run').send({});
+    const res = await finishedRun(agent);
+    expect(urls).toHaveLength(1);
+    expect(res.body.run.first_error).toBe(`LiteLLM returned HTTP ${code}: {"error":"nope"}`);
+  });
+
+  it.each([429, 500])('HTTP %d moves on to the next request', async (code) => {
+    const { client, urls } = proxy([status(code), answer(verdictJson())]);
+    const { deps, agent } = await setup({ aiClient: client }, litellmConfig);
+    queuedFor(deps.lensDb, '198.51.100.1');
+    queuedFor(deps.lensDb, '198.51.100.2');
+    await agent.post('/api/ai/run').send({});
+    const res = await finishedRun(agent);
+    expect(urls).toHaveLength(2);
+    expect(res.body.run).toMatchObject({ done: 2, failed: 1, closed: 1 });
+  });
+
+  it('a key echoed in an error body reaches no response or log line', async () => {
+    const secret = 'sk-litellm-echoed-9876543210';
+    const keyed = { ...litellm, apiKey: secret };
+    const logger: Logger & { errors: unknown[][]; infos: unknown[][] } = silentLogger();
+    const fetchImpl = (async () =>
+      new Response(`{"error":"bad key ${secret}"}`, { status: 401 })) as unknown as typeof fetch;
+    const { deps, agent } = await setup(
+      { logger, aiClient: createLitellmClient(keyed, fetchImpl) },
+      { ...baseConfig, ai: keyed }
+    );
+    queuedFor(deps.lensDb, '198.51.100.1');
+    await agent.post('/api/ai/run').send({});
+    const res = await finishedRun(agent);
+    expect(res.body.run.first_error).toContain('[redacted]');
+    const texts = [
+      res.text,
+      (await agent.get('/api/analysis-requests')).text,
+      (await agent.get('/api/queue')).text,
+      JSON.stringify([logger.errors, logger.infos].map((l) => l.map((a) => a.map(String)))),
+    ];
+    expect(logger.infos.length).toBeGreaterThan(0);
+    for (const text of texts) expect(text).not.toContain(secret);
+  });
+
+  it('an answer cut off at the length limit is not retried', async () => {
+    const cut = () =>
+      new Response(
+        JSON.stringify({ choices: [{ finish_reason: 'length', message: { content: '{' } }] }),
+        { status: 200, headers: { 'x-litellm-response-cost': '0.003' } }
+      );
+    const { client, urls } = proxy([cut]);
+    const { deps, agent } = await setup({ aiClient: client }, litellmConfig);
+    const request = queuedFor(deps.lensDb, '198.51.100.1');
+    await agent.post('/api/ai/run').send({ request_id: request.id });
+    expect((await finishedRun(agent)).body.run).toMatchObject({ failed: 1, cost_usd: 0.003 });
+    expect(urls).toHaveLength(1);
+    expect(getAnalysisRequest(deps.lensDb, request.id)).toMatchObject({
+      status: 'pending',
+      cost_usd: 0.003,
+    });
   });
 });

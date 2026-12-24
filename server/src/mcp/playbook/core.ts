@@ -77,7 +77,7 @@ export const CONTEXT_BUNDLE_MCP = `## The context bundle
 - \`knownClient\` and \`firewallSummary\`: optional enrichment from the UniFi controller; either may be null.
 - \`since_last_decision\`: \`total\` events and \`unblocked_ips_alerts\` since the last decision (or since shortly before the finding first appeared, if it was never decided). The submit guardrail checks \`unblocked_ips_alerts\`. If \`since_last_decision\` is null, the events couldn't be checked: don't close, even if you have an entry to cite. Note it in the summary, and if the first context of the run comes back that way, stop and report an events DB problem instead of working the queue.
 - \`recheck\` (rechecks only): \`before\` and \`after\` activity summaries around the last decision.
-- \`previous_automated_attempt\`: the last failed server-side (OpenRouter) attempt on this request, or null; for information only. A rejection there is not something to reword around: make the same decision the guardrails would.`;
+- \`previous_automated_attempt\`: the last failed server-side (AI provider) attempt on this request, or null; for information only. A rejection there is not something to reword around: make the same decision the guardrails would.`;
 
 export const CONTEXT_BUNDLE_VERDICT = `## The context bundle
 

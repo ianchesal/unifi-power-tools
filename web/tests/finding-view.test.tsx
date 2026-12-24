@@ -199,6 +199,18 @@ test('verdict shows its model and cost', async () => {
   expect(screen.getByText(/via claude-haiku-5\.5 · .* · AI cost \$0\.0007/)).toBeInTheDocument();
 });
 
+test('a LiteLLM verdict shows its model and cost', async () => {
+  mockApi(routes);
+  open(makeFinding({ latest_analysis: makeAnalysis({ analyzed_by: 'litellm:vendor/triage-model', cost_usd: 0.0012 }) }));
+  expect(screen.getByText(/via triage-model · .* · AI cost \$0\.0012/)).toBeInTheDocument();
+});
+
+test('a verdict recorded as claude_code came from Claude Code', async () => {
+  mockApi(routes);
+  open(makeFinding({ latest_analysis: makeAnalysis({ analyzed_by: 'claude_code' }) }));
+  expect(screen.getByText(/via Claude Code/)).toBeInTheDocument();
+});
+
 test('a verdict with no recorded model came from Claude Code and shows no cost', async () => {
   mockApi(routes);
   open(makeFinding());

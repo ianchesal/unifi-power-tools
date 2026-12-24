@@ -11,7 +11,7 @@ interface AiRun {
   info: AiRunInfo | null;
   // busyMessage replaces the toast shown when a run is already going.
   start: (body?: { request_id: number }, busyMessage?: string) => Promise<void>;
-  // Sends the unreviewed feedback to OpenRouter, under the same one-job lock.
+  // Sends the unreviewed feedback to the AI provider, under the same one-job lock.
   startFeedback: () => Promise<void>;
 }
 

@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { useAiRun } from '@/lib/aiRun';
 import type { QueueStats } from '@/types';
 
-// Sends the queue to OpenRouter. Renders nothing when server-side AI is off.
+// Sends the queue to the AI provider. Renders nothing when server-side AI is off.
 export function AnalyzeQueueButton({ queue }: { queue: QueueStats | null }) {
   const { info, start } = useAiRun();
   if (!info?.ai_enabled) return null;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FEEDBACK_CALL, reviewFeedback } from '../../src/ai/feedbackReview.js';
-import { OpenRouterError } from '../../src/ai/openrouterClient.js';
+import { AiError } from '../../src/ai/client.js';
+import { createLitellmClient } from '../../src/ai/litellmClient.js';
 import { applyTrigger } from '../../src/analysis/findings.js';
 import { humanClose } from '../../src/analysis/pipeline.js';
 import { latestFeedbackReview } from '../../src/db/feedbackReviewsStore.js';
@@ -81,6 +82,41 @@ const aiProposals = (lensDb: LensDb) =>
   listProposals(lensDb).filter((p) => p.proposed_by === 'ai');
 
 describe('reviewFeedback', () => {
+  it('through LiteLLM: proposals and the review record litellm:<model> and the header cost', async () => {
+    const { lensDb, eventsDb, sent } = setup();
+    const content = reviewJson([
+      proposal({ history_ids: [sent[0].historyId], finding_ids: [sent[0].findingId] }),
+    ]);
+    const bodies: Record<string, unknown>[] = [];
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      bodies.push(JSON.parse(init.body as string));
+      return new Response(
+        JSON.stringify({
+          model: 'vendor/reviewer',
+          choices: [{ finish_reason: 'stop', message: { content } }],
+          usage: { prompt_tokens: 500, completion_tokens: 200 },
+        }),
+        { status: 200, headers: { 'x-litellm-response-cost': '0.0042' } }
+      );
+    }) as unknown as typeof fetch;
+    const client = createLitellmClient(
+      { baseUrl: 'http://litellm.internal:4000', apiKey: null, model: 'review', timeoutMs: 1000 },
+      fetchImpl
+    );
+
+    const result = await reviewFeedback(aiDeps(lensDb, eventsDb, client), now);
+
+    expect(result).toMatchObject({ outcome: 'reviewed', created: 1, cost_usd: 0.0042 });
+    expect(bodies[0]).toMatchObject({ model: 'review', max_tokens: 4000 });
+    expect(aiProposals(lensDb).map((p) => p.proposed_via)).toEqual(['litellm:vendor/reviewer']);
+    expect(latestFeedbackReview(lensDb)).toMatchObject({
+      model: 'litellm:vendor/reviewer',
+      cost_usd: 0.0042,
+      tokens_in: 500,
+      tokens_out: 200,
+    });
+  });
+
   it('files a valid proposal, marks every sent row and records the review', async () => {
     const { lensDb, eventsDb, sent } = setup(['198.51.100.4', '198.51.100.5']);
     const client = fakeClient([
@@ -262,7 +298,7 @@ describe('reviewFeedback', () => {
     const usage = { tokens_in: 900, tokens_cached: 0, tokens_out: 4000, cost_usd: 0.01 };
     const client = fakeClient([
       () => {
-        throw new OpenRouterError('invalid_output', 'cut off at 4000 tokens', 200, usage, false);
+        throw new AiError('invalid_output', 'cut off at 4000 tokens', 200, usage, false);
       },
     ]);
     const result = await reviewFeedback(aiDeps(lensDb, eventsDb, client), now);
@@ -418,7 +454,7 @@ describe('reviewFeedback', () => {
     const { lensDb, eventsDb } = setup();
     const client = fakeClient([
       () => {
-        throw new OpenRouterError('account', 'OpenRouter returned HTTP 403: Key limit exceeded', 403);
+        throw new AiError('account', 'OpenRouter returned HTTP 403: Key limit exceeded', 403);
       },
     ]);
     const result = await reviewFeedback(aiDeps(lensDb, eventsDb, client), now);
@@ -484,7 +520,7 @@ describe('reviewFeedback', () => {
     const logger = silentLogger();
     const client = fakeClient([
       () => {
-        throw new OpenRouterError('transient', 'bad gateway for key sk-or-FAKEKEY', 502);
+        throw new AiError('transient', 'bad gateway for key sk-or-FAKEKEY', 502);
       },
     ]);
     const deps = aiDeps(lensDb, eventsDb, client, {

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { AiVerdictInput } from '../analysis/verdict.js';
 
-// The shape the OpenRouter model must answer in, and the parser that turns its
+// The shape the AI provider's model must answer in, and the parser that turns its
 // text into a verdict for applyAiVerdict's guardrails.
 
 const SUMMARY_MAX_CHARS = 300;

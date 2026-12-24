@@ -62,7 +62,7 @@ export function assemblePlaybook(opts: PlaybookOptions): string {
   ].join('\n\n');
 }
 
-// The system prompt for the one-call verdict path (OpenRouter): the same
+// The system prompt for the one-call verdict path (AI provider): the same
 // judgment sections and site data as the MCP playbook, with no tools. Site data
 // goes last so the static part stays a stable prefix between calls.
 export function assembleVerdictPlaybook(opts: PlaybookOptions): string {
@@ -80,7 +80,7 @@ const FEEDBACK_NO_ENTRIES = `## Site knowledge
 
 No site entries are active on this install yet, so every proposal is an \`add\`.`;
 
-// The system prompt for the one-call feedback review (OpenRouter): the job, the
+// The system prompt for the one-call feedback review (AI provider): the job, the
 // shared suggestion rules, then the active entries. Existing proposals are not
 // here: they go in the user's untrusted block.
 export function assembleFeedbackPlaybook(args: {

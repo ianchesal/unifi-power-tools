@@ -46,4 +46,5 @@ export const SHELL_ROUTES: Record<string, Handler> = {
   '/api/playbook': { entries: [], registry: {}, unreviewed_feedback: 0, last_feedback_review: null },
   '/api/queue': { count: 0, oldest_created_at: null, last_answered_at: null, undecided: [] },
   '/api/ai/run': { ai_enabled: false, model: null, run: null, total_cost_usd: 0 },
+  '/api/config/warnings': { warnings: [] },
 };

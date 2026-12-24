@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  classifyHttpError,
-  createOpenRouterClient,
-  OpenRouterError,
-} from '../../src/ai/openrouterClient.js';
+import { AiError } from '../../src/ai/client.js';
+import { classifyHttpError, createOpenRouterClient } from '../../src/ai/openrouterClient.js';
 import { VERDICT_JSON_SCHEMA } from '../../src/ai/verdictSchema.js';
 
 const KEY = 'sk-or-v1-test-secret-0123456789';
@@ -45,13 +42,13 @@ function stub(completions: Reply[], modelList: Reply = () => models()) {
   return { fetchImpl, calls, bodies };
 }
 
-async function failure(promise: Promise<unknown>): Promise<OpenRouterError> {
+async function failure(promise: Promise<unknown>): Promise<AiError> {
   const err = await promise.then(
     () => null,
     (e: unknown) => e,
   );
-  expect(err).toBeInstanceOf(OpenRouterError);
-  const error = err as OpenRouterError;
+  expect(err).toBeInstanceOf(AiError);
+  const error = err as AiError;
   // Every failure this file produces must be free of the key.
   for (const text of [String(error), error.message, error.stack ?? '', JSON.stringify(error)]) {
     expect(text).not.toContain(KEY);
@@ -203,7 +200,7 @@ describe('createOpenRouterClient', () => {
     expect(s.bodies()).toHaveLength(0);
   });
 
-  const ERRORS: [number, OpenRouterError['kind']][] = [
+  const ERRORS: [number, AiError['kind']][] = [
     [400, 'account'],
     [401, 'account'],
     [402, 'account'],

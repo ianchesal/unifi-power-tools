@@ -13,11 +13,11 @@ import { getFindingById } from '../db/findingsStore.js';
 import { createLogger, type Logger } from '../logger.js';
 import { type AnalysisDeps, buildAnalysisContext } from '../mcp/context.js';
 import { activeSiteEntries, assembleVerdictPlaybook } from '../mcp/playbook/assemble.js';
-import { type Completion, type OpenRouterClient, OpenRouterError } from './openrouterClient.js';
+import { type AiClient, AiError, type Completion } from './client.js';
 import { renderUserMessage, trimForModel } from './trimContext.js';
 import { type ParseResult, parseModelVerdict } from './verdictSchema.js';
 
-// One pending request through OpenRouter: context, one call (retried once on
+// One pending request through the AI provider: context, one call (retried once on
 // unusable output, unless the answer was cut off at the token limit), then the same guardrails a Claude Code verdict goes through.
 
 const ERROR_MAX_CHARS = 500;
@@ -26,7 +26,7 @@ const MAX_CALLS = 2;
 export type Outcome = 'closed' | 'attention' | 'rejected' | 'failed' | 'skipped' | { stop: string };
 
 export type AiDeps = AnalysisDeps & {
-  client: OpenRouterClient;
+  client: AiClient;
   trustedAdminNames: string[];
   // Removes the API key from text that is about to be stored or shown.
   redact?: (s: string) => string;
@@ -67,7 +67,7 @@ export async function analyzeRequestDetailed(
   const { lensDb, client } = deps;
   const logger = deps.logger ?? createLogger('info');
   const sanitise = sanitiser(deps.redact ?? ((s) => s));
-  const by = `openrouter:${client.model}`;
+  const by = `${client.provider}:${client.model}`;
 
   // When the context was built: a rejection is stamped with it, not with the
   // failure time, so an event that arrived during the call (and may be what
@@ -116,11 +116,11 @@ export async function analyzeRequestDetailed(
         completion = await client.complete(system, user);
       } catch (err) {
         // A call can be billed and still fail (a refusal, a cut-off answer).
-        if (err instanceof OpenRouterError && err.usage) {
+        if (err instanceof AiError && err.usage) {
           addAttemptUsage(lensDb, requestId, err.usage);
         }
         if (
-          err instanceof OpenRouterError &&
+          err instanceof AiError &&
           err.kind === 'invalid_output' &&
           err.retryable &&
           call < MAX_CALLS
@@ -140,7 +140,7 @@ export async function analyzeRequestDetailed(
     applyAiVerdict(
       lensDb,
       requestId,
-      { ...parsed.input, analyzed_by: `openrouter:${completion.model}` },
+      { ...parsed.input, analyzed_by: `${client.provider}:${completion.model}` },
       guardrailContextFor(deps, requestId),
       nowIso()
     );
@@ -150,7 +150,7 @@ export async function analyzeRequestDetailed(
       return { outcome: 'skipped', error: null };
     }
     if (err instanceof VerdictRejectedError) return failed('rejected', err.message);
-    if (err instanceof OpenRouterError) {
+    if (err instanceof AiError) {
       if (err.kind === 'account') {
         const error = fail('account', err.message);
         return { outcome: { stop: error }, error };

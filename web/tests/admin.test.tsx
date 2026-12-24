@@ -73,6 +73,14 @@ test('AI on gives Admin an AI analysis section', async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: 'Analyze queue' })).toBeEnabled());
 });
 
+test.each([
+  ['openrouter', 'through OpenRouter'],
+  ['litellm', 'through your LiteLLM proxy'],
+] as const)('the AI section names the %s provider', async (provider, phrase) => {
+  renderAdmin('/admin', { '/api/ai/run': { ...aiOn(), provider, model: 'triage' } });
+  expect(await screen.findByText(new RegExp(`to triage ${phrase}, which closes each one`))).toBeInTheDocument();
+});
+
 test('admin shows total AI spend', async () => {
   renderAdmin('/admin', { '/api/ai/run': { ...aiOn(), total_cost_usd: 0.1234 } });
   expect(await screen.findByText('Total AI spend: $0.1234')).toBeInTheDocument();
@@ -95,4 +103,20 @@ test('admin shows how the last run went', async () => {
   renderAdmin('/admin', { '/api/ai/run': aiOn(run) });
   expect(await screen.findByText('Last run 0m ago: 4 analyzed, 2 closed, 1 need you, 0 rejected, 1 failed · $0.0020')).toBeInTheDocument();
   expect(screen.getByText('out of credits')).toBeInTheDocument();
+});
+
+test('config warnings, such as deprecated variables, are shown on Admin', async () => {
+  const deprecated = 'OPENROUTER_API_KEY, OPENROUTER_MODEL and OPENROUTER_TIMEOUT_MS are deprecated and will stop working in a future version';
+  renderAdmin('/admin', { '/api/config/warnings': { warnings: [deprecated, 'AI_BASE_URL uses http://'] } });
+  const title = await screen.findByText('Configuration warnings');
+  const card = title.closest('[data-slot="card"]') as HTMLElement;
+  const items = within(card).getAllByRole('listitem').map((li) => li.textContent);
+  expect(items).toEqual([deprecated, 'AI_BASE_URL uses http://']);
+});
+
+test('no config warnings card when there are none', async () => {
+  const api = renderAdmin();
+  await settle();
+  expect(api.calls.some((c) => c.url.pathname === '/api/config/warnings')).toBe(true);
+  expect(screen.queryByText('Configuration warnings')).toBeNull();
 });

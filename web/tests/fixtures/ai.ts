@@ -31,6 +31,7 @@ export const running = (over: Partial<RunStatus> = {}) =>
 
 export const aiOn = (run: RunStatus = makeRun()): AiRunInfo => ({
   ai_enabled: true,
+  provider: 'openrouter',
   model: 'anthropic/claude-haiku-5.5',
   run,
   total_cost_usd: 0,

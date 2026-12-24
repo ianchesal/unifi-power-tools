@@ -15,8 +15,8 @@ import {
   analyzeRequestDetailed,
   sanitiser,
 } from './analyzeRequest.js';
+import { type AiClient, AiError, type CallOptions } from './client.js';
 import { type FeedbackResult, reviewFeedback } from './feedbackReview.js';
-import { type CallOptions, OpenRouterError } from './openrouterClient.js';
 
 // One log line per request, so the server log says what a run did without the
 // database. `error` was sanitised by the analyzer: one line, key-free, bounded.
@@ -38,7 +38,7 @@ export function requestLine(
   return `AI run: request ${requestId}${finding} ${outcome} · ${model} · $${costUsd.toFixed(4)}${error}`;
 }
 
-// One OpenRouter job at a time: an analysis run, over the queue or one request,
+// One AI job at a time: an analysis run, over the queue or one request,
 // sequentially, or a feedback review. Status lives in memory: verdicts are in
 // the database, so losing it on a restart loses nothing.
 
@@ -138,7 +138,8 @@ export function createAiRunner(deps: AiDeps): {
     // The model that last answered: with a router slug it differs per call.
     let answeredBy: string | null = null;
     // Counts what this run spends, call by call, whatever becomes of the request.
-    const client = {
+    const client: AiClient = {
+      provider: deps.client.provider,
       model: deps.client.model,
       complete: async (system: string, user: string, opts?: CallOptions) => {
         try {
@@ -147,7 +148,7 @@ export function createAiRunner(deps: AiDeps): {
           answeredBy = completion.model;
           return completion;
         } catch (err) {
-          if (err instanceof OpenRouterError && err.usage) status.cost_usd += err.usage.cost_usd;
+          if (err instanceof AiError && err.usage) status.cost_usd += err.usage.cost_usd;
           throw err;
         }
       },

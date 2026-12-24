@@ -1,4 +1,5 @@
 import type { Server } from 'node:http';
+import { PROVIDER_NAMES } from './ai/client.js';
 import {
   type RunnerDeps,
   runDailyAnomalyCheck,
@@ -132,7 +133,12 @@ export async function start(
       : 'UniFi: not configured (no UniFi tools, no enrichment)'
   );
 
-  logger.info(config.ai ? `AI: OpenRouter ${config.ai.model}` : 'AI: not configured');
+  logger.info(
+    config.ai
+      ? `AI: ${PROVIDER_NAMES[config.ai.provider]} ${config.ai.model}`
+      : 'AI: not configured'
+  );
+  for (const warning of config.warnings) logger.warn(warning);
 
   const app = createApp(
     { eventsDb: events.reader, lensDb, runnerDeps, listener, unifiClient, logger },
