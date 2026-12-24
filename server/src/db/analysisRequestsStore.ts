@@ -225,7 +225,10 @@ export function addAttemptUsage(
 
 export function totalAiCost(db: LensDb): number {
   const row = db.conn
-    .prepare('SELECT COALESCE(SUM(cost_usd), 0) AS total FROM analysis_requests')
+    .prepare(
+      `SELECT (SELECT COALESCE(SUM(cost_usd), 0) FROM analysis_requests)
+         + (SELECT COALESCE(SUM(cost_usd), 0) FROM ai_feedback_reviews) AS total`
+    )
     .get() as { total: number };
   return row.total;
 }
