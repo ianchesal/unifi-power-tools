@@ -215,7 +215,7 @@ const review = (over: Partial<FeedbackReview> = {}): FeedbackReview => ({
       entry_id: 99,
       title: 'Retired VPN note',
       body: 'The old VPN endpoint is gone.',
-      rationale: 'Stale.',
+      rationale: 'The operator says the VPN was moved.',
       reason: 'entry 99 is not active',
     },
   ],
@@ -277,6 +277,8 @@ test('feedback: the last review card shows candidates and skipped proposals', as
   expect(screen.getByText((_, el) => el?.tagName === 'LI' && el.textContent === '192.0.2.10:22 — ssh: nightly offsite backup')).toBeInTheDocument();
   expect(screen.getByText(/entry 99 is not active/)).toBeInTheDocument();
   expect(screen.getByText('Retired VPN note')).toBeInTheDocument();
+  expect(screen.getByText('The old VPN endpoint is gone.')).toBeInTheDocument();
+  expect(screen.getByText('Why: The operator says the VPN was moved.')).toBeInTheDocument();
 });
 
 test('feedback: a failed review says nothing was marked reviewed', async () => {

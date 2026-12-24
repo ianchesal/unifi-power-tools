@@ -327,6 +327,29 @@ describe('reviewFeedback', () => {
     });
   });
 
+  it("files a retire with empty title and body, taking the entry's text and keeping the rationale", async () => {
+    const { lensDb, eventsDb } = setup();
+    const e = entry(lensDb, 'Backups', 'the old backup host');
+    const client = fakeClient([
+      answers(
+        reviewJson([
+          proposal({ op: 'retire', entry_id: e.id, title: '', body: '', rationale: 'The host was decommissioned.' }),
+        ])
+      ),
+    ]);
+    const result = await reviewFeedback(aiDeps(lensDb, eventsDb, client), now);
+    expect(result).toMatchObject({ created: 1, skipped: 0 });
+    expect(aiProposals(lensDb)).toEqual([
+      expect.objectContaining({
+        op: 'retire',
+        entry_id: e.id,
+        title: 'Backups',
+        body: 'the old backup host',
+        rationale: 'The host was decommissioned.',
+      }),
+    ]);
+  });
+
   describe('length caps', () => {
     it('skips an add and an edit over the cap, keeping the clipped text, and files neither', async () => {
       const { lensDb, eventsDb } = setup();

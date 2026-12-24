@@ -53,7 +53,8 @@ export function FeedbackReviewCard({ review }: { review: FeedbackReview }) {
                   <span className="font-medium">{p.title}</span>
                 </div>
                 <p className="text-muted-foreground">Skipped: {p.reason}</p>
-                <p className="whitespace-pre-wrap">{p.body}</p>
+                {p.body && <p className="whitespace-pre-wrap">{p.body}</p>}
+                {p.rationale && <p className="text-muted-foreground">Why: {p.rationale}</p>}
               </div>
             ))}
           </div>

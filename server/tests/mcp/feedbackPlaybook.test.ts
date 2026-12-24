@@ -116,6 +116,11 @@ describe('feedback review playbook', () => {
     expect(FEEDBACK_REVIEW_CORE).toMatch(/over its limit is not filed/);
   });
 
+  it('tells a retire to send empty text and give its reason in the rationale', () => {
+    expect(FEEDBACK_REVIEW_CORE).toMatch(/For a `retire`, send an empty `title` and `body`/);
+    expect(FEEDBACK_REVIEW_CORE).toMatch(/`rationale`[^\n]*for a `retire`, why the entry should go/);
+  });
+
   it('starts with the job and ends with site knowledge, marking defaults', () => {
     const text = assembleFeedbackPlaybook(ARGS);
     expect(text.startsWith(FEEDBACK_REVIEW_CORE)).toBe(true);
