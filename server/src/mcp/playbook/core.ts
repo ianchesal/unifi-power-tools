@@ -161,7 +161,7 @@ export const KNOWN_QUIRKS = `## Known data quirks
 // The rules for a good playbook proposal, with no tool names: shared verbatim by
 // the MCP playbook and the feedback-review prompt (FEEDBACK_SHARED_SECTIONS).
 export const SUGGESTION_RULES = `- **Be specific:** name exact hosts, ports, signatures or CIDRs. Never propose a broad entry.
-- **Cite evidence:** the finding and feedback row ids as evidence, with the reason in \`rationale\`.
+- **Cite evidence:** the finding and history row ids as evidence, with the reason in \`rationale\`.
 - **Don't overlap:** edit or retire an existing entry (\`op\` \`edit\` or \`retire\` with its \`entry_id\`) rather than adding one beside it.
 - **Rule closes:** rules run before you, so no entry can undo a wrong rule close. A reopen's \`reopened_from\` says what it undid (\`kind\`, \`summary\`); when the kind is \`rule_closed\` or \`recheck_rule_still_closed\`, the summary names the rule, so say in the rationale: "rule X closed this; consider narrowing it". If \`reopened_from\` is null, don't guess what closed it.
 - **Not the registry:** a lesson of the form "host H, port P, always benign" belongs in the \`HOMELAB_SERVICES_PATH\` registry, which the rules use mechanically. It is a file the operator edits, so list it as a registry candidate instead of proposing it.`;
