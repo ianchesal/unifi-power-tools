@@ -19,6 +19,7 @@ export interface EventRowFixture {
   source_client_mac?: string | null;
   source_client_name?: string | null;
   dest_client_name?: string | null;
+  dest_client_mac?: string | null;
 }
 
 // In-memory events DB built by the real migrations, so tests track the real schema.
@@ -27,8 +28,8 @@ export function seededEventsDb(rows: EventRowFixture[]): EventsDb {
   const stmt = conn.prepare(
     `INSERT INTO events (received_at, category, signature, source_ip, action, message,
                          dest_ip, dest_port, source_client_mac, source_client_name,
-                         dest_client_name, raw, parsed)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'raw-line', 1)`
+                         dest_client_name, dest_client_mac, raw, parsed)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'raw-line', 1)`
   );
   for (const r of rows) {
     stmt.run(
@@ -42,7 +43,8 @@ export function seededEventsDb(rows: EventRowFixture[]): EventsDb {
       r.dest_port ?? null,
       r.source_client_mac ?? null,
       r.source_client_name ?? null,
-      r.dest_client_name ?? null
+      r.dest_client_name ?? null,
+      r.dest_client_mac ?? null
     );
   }
   return { conn };

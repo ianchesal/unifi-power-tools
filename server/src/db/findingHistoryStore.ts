@@ -46,10 +46,12 @@ const CLOSE_KINDS: HistoryKind[] = [
 const sqlList = (kinds: HistoryKind[]) => kinds.map((k) => `'${k}'`).join(', ');
 const FEEDBACK_KINDS_SQL = sqlList(FEEDBACK_KINDS);
 
+// The entity fields are null when the finding row is gone, so such a row can
+// still be seen and marked reviewed.
 export type FeedbackRow = FindingHistoryRow & {
-  entity_type: string;
-  entity_key: string;
-  status: string;
+  entity_type: string | null;
+  entity_key: string | null;
+  status: string | null;
   // On a human_reopened row, the close it undid; a rule's summary names the rule.
   // null on other rows, and when no earlier close is on record.
   reopened_from: { kind: HistoryKind; summary: string } | null;
@@ -117,7 +119,7 @@ export function pendingFeedback(db: LensDb, limit: number): FeedbackRow[] {
       `SELECT h.*, f.entity_type, f.entity_key, f.status,
               c.kind AS closed_kind, c.summary AS closed_summary
        FROM finding_history h
-       JOIN findings f ON f.id = h.finding_id
+       LEFT JOIN findings f ON f.id = h.finding_id
        LEFT JOIN finding_history c ON c.id = (
          SELECT MAX(p.id) FROM finding_history p
          WHERE h.kind = 'human_reopened' AND p.finding_id = h.finding_id AND p.id < h.id

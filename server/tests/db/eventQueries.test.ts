@@ -9,6 +9,7 @@ import {
   clientMacsSince,
   countUnblockedIpsAlerts,
   entityActivitySummary,
+  entityClientCounts,
   eventsForClientMac,
   eventsForSignature,
   eventsForSourceIp,
@@ -363,4 +364,55 @@ describe('countUnblockedIpsAlerts / entityActivitySummary', () => {
     expect(s.top_counterparts).toHaveLength(5);
   });
 
+});
+
+describe('entityClientCounts', () => {
+  const SINCE = '2026-11-15T00:00:00Z';
+  const UNTIL = '2026-11-21T00:00:00Z';
+  const MAC = 'aa:bb:cc:dd:ee:01';
+
+  it('counts the top clients over the window, with the latest name, ignoring events outside it', () => {
+    const db = seededEventsDb([
+      { received_at: '2026-11-20T01:00:00Z', category: 'ips_alert', signature: 'ET A', source_ip: '198.51.100.4', dest_client_mac: MAC, dest_client_name: 'old-name' },
+      { received_at: '2026-11-20T02:00:00Z', category: 'ips_alert', signature: 'ET A', source_ip: '198.51.100.4', dest_client_mac: MAC, dest_client_name: 'laptop' },
+      { received_at: '2026-11-20T03:00:00Z', category: 'ips_alert', signature: 'ET A', source_ip: '198.51.100.4', dest_client_mac: MAC },
+      // outside the window on both sides
+      { received_at: '2026-11-10T00:00:00Z', category: 'ips_alert', signature: 'ET A', source_ip: '198.51.100.4', dest_client_mac: MAC, dest_client_name: 'too-early' },
+      { received_at: '2026-11-22T00:00:00Z', category: 'ips_alert', signature: 'ET A', source_ip: '198.51.100.4', dest_client_mac: MAC, dest_client_name: 'too-late' },
+      // no MAC: excluded
+      { received_at: '2026-11-20T04:00:00Z', category: 'ips_alert', signature: 'ET A', source_ip: '198.51.100.4', dest_client_name: 'nameless' },
+      // another source IP
+      { received_at: '2026-11-20T05:00:00Z', category: 'ips_alert', signature: 'ET A', source_ip: '198.51.100.9', dest_client_mac: 'aa:bb:cc:dd:ee:09' },
+    ]);
+    expect(entityClientCounts(db, 'source_ip', '198.51.100.4', SINCE, UNTIL)).toEqual([
+      { name: 'laptop', mac: MAC, count: 3 },
+    ]);
+  });
+
+  it('reads the source client columns for signature and client findings', () => {
+    const db = seededEventsDb([
+      { received_at: '2026-11-20T01:00:00Z', category: 'ips_alert', signature: 'ET A', source_client_mac: MAC, source_client_name: 'laptop', dest_client_name: 'not-me' },
+      { received_at: '2026-11-20T02:00:00Z', category: 'ips_alert', signature: 'ET A', source_client_mac: MAC },
+    ]);
+    expect(entityClientCounts(db, 'signature', 'ips_alert|ET A', SINCE, UNTIL)).toEqual([
+      { name: 'laptop', mac: MAC, count: 2 },
+    ]);
+    expect(entityClientCounts(db, 'client', MAC, SINCE, UNTIL)).toEqual([
+      { name: 'laptop', mac: MAC, count: 2 },
+    ]);
+  });
+
+  it('returns at most 5, highest count first, with a null name when none is known', () => {
+    const rows = Array.from({ length: 7 }, (_, i) =>
+      Array.from({ length: i + 1 }, () => ({
+        received_at: '2026-11-20T01:00:00Z',
+        category: 'ips_alert',
+        signature: 'ET A',
+        source_client_mac: `aa:bb:cc:dd:ee:1${i}`,
+      }))
+    ).flat();
+    const out = entityClientCounts(seededEventsDb(rows), 'signature', 'ips_alert|ET A', SINCE, UNTIL);
+    expect(out.map((c) => c.count)).toEqual([7, 6, 5, 4, 3]);
+    expect(out[0]).toEqual({ name: null, mac: 'aa:bb:cc:dd:ee:16', count: 7 });
+  });
 });

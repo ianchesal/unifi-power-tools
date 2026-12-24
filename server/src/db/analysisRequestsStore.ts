@@ -282,6 +282,25 @@ export function latestAnsweredAnalyses(
   return out;
 }
 
+// The finding's latest AI verdict answered at or before atIso (rule rows are
+// not verdicts a model wrote), or null.
+export function latestAiVerdictAt(
+  db: LensDb,
+  findingId: number,
+  atIso: string
+): { summary: string | null; recommended_action: string | null } | null {
+  const row = db.conn
+    .prepare(
+      `SELECT summary, recommended_action FROM analysis_requests
+       WHERE finding_id = ? AND status = 'answered' AND source = 'ai' AND answered_at <= ?
+       ORDER BY answered_at DESC, id DESC LIMIT 1`
+    )
+    .get(findingId, atIso) as
+    | { summary: string | null; recommended_action: string | null }
+    | undefined;
+  return row ?? null;
+}
+
 export function getQueueStats(db: LensDb): {
   count: number;
   oldest_created_at: string | null;
