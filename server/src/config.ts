@@ -149,6 +149,26 @@ function isLoopback(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '[::1]' || /^127(\.\d{1,3}){3}$/.test(hostname);
 }
 
+const AI_REPLACEMENT: Record<string, string> = {
+  OPENROUTER_API_KEY: 'AI_API_KEY',
+  OPENROUTER_MODEL: 'AI_MODEL',
+  OPENROUTER_TIMEOUT_MS: 'AI_TIMEOUT_MS',
+};
+
+const andList = (items: string[]): string =>
+  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+
+// Names only the variables actually set, and never their values: the text is
+// logged and shown on the Admin page.
+function deprecationWarning(set: string[]): string {
+  const renames = set.map((name) => `${name} with ${AI_REPLACEMENT[name]}`);
+  return (
+    `${andList(set)} ${set.length === 1 ? 'is' : 'are'} deprecated and will stop working in a future version. ` +
+    `To switch: add AI_PROVIDER=openrouter, replace ${andList(renames)} (same ${set.length === 1 ? 'value' : 'values'}), ` +
+    'and remove every OPENROUTER_* variable: setting any of them alongside AI_PROVIDER stops startup.'
+  );
+}
+
 // The pre-AI_PROVIDER configuration, read exactly as before.
 function loadDeprecatedOpenRouterConfig(warnings: string[]): AiConfig | null {
   const apiKey = envValue('OPENROUTER_API_KEY');
@@ -160,9 +180,7 @@ function loadDeprecatedOpenRouterConfig(warnings: string[]): AiConfig | null {
     }
     return null;
   }
-  warnings.push(
-    'OPENROUTER_API_KEY, OPENROUTER_MODEL and OPENROUTER_TIMEOUT_MS are deprecated and will stop working in a future version: set AI_PROVIDER=openrouter, AI_API_KEY, AI_MODEL and AI_TIMEOUT_MS instead'
-  );
+  warnings.push(deprecationWarning(OPENROUTER_VARS.filter(envValue)));
   return {
     provider: 'openrouter',
     apiKey,

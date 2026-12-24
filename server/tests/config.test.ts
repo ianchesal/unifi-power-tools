@@ -333,7 +333,7 @@ describe('loadConfig', () => {
     });
 
     describe('deprecated OPENROUTER_* variables', () => {
-      it('run OpenRouter as before, with one warning naming the AI_* replacements', () => {
+      it('run OpenRouter as before, with one warning saying exactly what to change', () => {
         process.env.OPENROUTER_API_KEY = 'sk-or-test';
         const config = loadConfig();
         expect(config.ai).toEqual({
@@ -342,13 +342,37 @@ describe('loadConfig', () => {
           model: 'anthropic/claude-haiku-5.5',
           timeoutMs: 60000,
         });
-        expect(config.warnings).toHaveLength(1);
-        const [warning] = config.warnings;
-        for (const name of ['AI_PROVIDER=openrouter', 'AI_API_KEY', 'AI_MODEL', 'AI_TIMEOUT_MS']) {
-          expect(warning).toContain(name);
+        expect(config.warnings).toEqual([
+          'OPENROUTER_API_KEY is deprecated and will stop working in a future version. ' +
+            'To switch: add AI_PROVIDER=openrouter, replace OPENROUTER_API_KEY with AI_API_KEY (same value), ' +
+            'and remove every OPENROUTER_* variable: setting any of them alongside AI_PROVIDER stops startup.',
+        ]);
+      });
+
+      it('the warning maps each variable that is set, and never shows a value', () => {
+        process.env.OPENROUTER_API_KEY = 'sk-or-test';
+        process.env.OPENROUTER_MODEL = 'example/other-model';
+        process.env.OPENROUTER_TIMEOUT_MS = '5000';
+        const [warning] = loadConfig().warnings;
+        expect(warning).toMatch(
+          /^OPENROUTER_API_KEY, OPENROUTER_MODEL and OPENROUTER_TIMEOUT_MS are deprecated/
+        );
+        expect(warning).toContain(
+          'replace OPENROUTER_API_KEY with AI_API_KEY, OPENROUTER_MODEL with AI_MODEL and OPENROUTER_TIMEOUT_MS with AI_TIMEOUT_MS (same values)'
+        );
+        for (const value of ['sk-or-test', 'example/other-model', '5000']) {
+          expect(warning).not.toContain(value);
         }
-        expect(warning).toMatch(/deprecated and will stop working in a future version/);
-        expect(warning).not.toContain('sk-or-test');
+      });
+
+      it('the warning leaves out variables that are not set', () => {
+        process.env.OPENROUTER_API_KEY = 'sk-or-test';
+        process.env.OPENROUTER_MODEL = 'example/other-model';
+        const [warning] = loadConfig().warnings;
+        expect(warning).toContain(
+          'replace OPENROUTER_API_KEY with AI_API_KEY and OPENROUTER_MODEL with AI_MODEL (same values)'
+        );
+        expect(warning).not.toContain('TIMEOUT');
       });
 
       it('OPENROUTER_MODEL and OPENROUTER_TIMEOUT_MS override', () => {

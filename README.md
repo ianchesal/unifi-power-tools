@@ -463,10 +463,12 @@ the deprecation warning below also appear at the top of `/admin`, under
 **Deprecated:** `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` and
 `OPENROUTER_TIMEOUT_MS`. With `AI_PROVIDER` unset and `OPENROUTER_API_KEY` set,
 the service runs OpenRouter as before, logs a startup warning and shows it on
-`/admin`; setting either
+`/admin`, naming the variables you set and what replaces each. Setting either
 of the other two without the key fails startup. They will stop working in a
-future version: use `AI_PROVIDER=openrouter` with `AI_API_KEY`, `AI_MODEL` and
-`AI_TIMEOUT_MS`.
+future version. To switch, add `AI_PROVIDER=openrouter`, rename
+`OPENROUTER_API_KEY` to `AI_API_KEY`, `OPENROUTER_MODEL` to `AI_MODEL` and
+`OPENROUTER_TIMEOUT_MS` to `AI_TIMEOUT_MS` (same values), and remove the old
+ones: any `OPENROUTER_*` variable left set alongside `AI_PROVIDER` stops startup.
 
 ### What is sent, and to whom
 
