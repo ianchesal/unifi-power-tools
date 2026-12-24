@@ -27,6 +27,7 @@ import {
   decisionWindowStart,
   type Finding,
   isRecheckDue,
+  NEW_ENTITY_WINDOW_HOURS,
   reevaluateTrigger,
   type TriggerType,
 } from './findings.js';
@@ -61,7 +62,7 @@ export interface RunnerDeps {
   homelabServices?: HomelabRegistry;
 }
 
-export const NEW_ENTITY_WINDOW_HOURS = 24;
+export { NEW_ENTITY_WINDOW_HOURS };
 
 interface RecentEventRow {
   received_at: string;

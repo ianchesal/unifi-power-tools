@@ -1,3 +1,4 @@
+import type { FindingHistoryRow } from '../db/findingHistoryStore.js';
 export type TriggerType =
   | 'anomaly'
   | 'repeat_offender'
@@ -176,6 +177,39 @@ export function decisionWindowStart(finding: Finding): string {
     finding.closed_at ??
     new Date(Date.parse(finding.first_seen) - NEVER_DECIDED_LOOKBACK_DAYS * DAY_MS).toISOString()
   );
+}
+
+// The creation window of the new-entity checks: a new source IP, signature or
+// client is detected over the events of the last 24 hours.
+export const NEW_ENTITY_WINDOW_HOURS = 24;
+
+// True when the finding is triaging only because internal_source reopened it
+// after a rule close: the last row that isn't a trigger_added/queued is the
+// rule_closed, with a trigger_added after it. closeByRule stamped
+// last_triaged_at with the run time (the backfill's run time can be days after
+// the window it checked), so a window starting there would hide the very events
+// that created the finding.
+export function reopenedAfterRuleClose(finding: Finding, history: FindingHistoryRow[]): boolean {
+  if (finding.status !== 'triaging') return false;
+  let sawTrigger = false;
+  for (let i = history.length - 1; i >= 0; i--) {
+    const { kind } = history[i];
+    if (kind === 'trigger_added') sawTrigger = true;
+    else if (kind !== 'queued') return kind === 'rule_closed' && sawTrigger;
+  }
+  return false;
+}
+
+// Where "since the last decision" starts for an AI analysis: the context
+// bundle's since_last_decision and the verdict guardrail's unblocked-alert
+// count both use it, so the guardrail counts exactly what the analyst was shown.
+export function sinceLastDecisionStart(finding: Finding, history: FindingHistoryRow[]): string {
+  if (reopenedAfterRuleClose(finding, history)) {
+    return new Date(
+      Date.parse(finding.first_seen) - NEW_ENTITY_WINDOW_HOURS * 3600 * 1000
+    ).toISOString();
+  }
+  return decisionWindowStart(finding);
 }
 
 export function isRecheckDue(finding: Finding, nowIso: string): boolean {
