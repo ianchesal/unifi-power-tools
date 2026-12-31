@@ -67,6 +67,15 @@ describe('verdict playbook', () => {
     );
   });
 
+  it('tells only the built-in model to request deeper review when missing evidence could change the verdict', () => {
+    const verdict = assembleVerdictPlaybook(OPTS);
+    expect(verdict).toContain('Needs deeper AI review:');
+    expect(verdict).toContain('more capable, tool-using model');
+    expect(verdict).toContain('missing evidence could change the verdict');
+    expect(verdict).toContain('Do not request deeper review merely because');
+    expect(assemblePlaybook(OPTS)).not.toContain('Needs deeper AI review:');
+  });
+
   it('ends with trusted admins and site knowledge', () => {
     const text = assembleVerdictPlaybook(OPTS);
     expect(text).toMatch(/## Configured trusted admins[\s\S]*- alice\n\n## Site knowledge/);
