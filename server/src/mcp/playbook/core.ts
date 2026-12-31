@@ -133,6 +133,14 @@ export const RECOMMENDING_ACTIONS = `A \`recommended_action\` names the exact IP
 
 Don't recommend suppressing a signature the operator has chosen to keep alerting on, and don't recommend vague actions like "monitor" or "investigate further". If watching is all that is warranted, the verdict is \`close\`.`;
 
+export const VERDICT_DEEPER_ANALYSIS = `## When to request deeper analysis
+
+You have no tools and see only the trimmed context bundle. If a defensible verdict requires evidence outside that bundle, do not guess or treat missing evidence as benign. Return \`attention\`, make the summary "Needs deeper AI review: [specific uncertainty]", and make \`recommended_action\` "Re-analyze this finding with a more capable, tool-using model to [specific evidence to gather/check]."
+
+This includes internal or repeat-offender findings whose explanation depends on missing peer addresses, raw flow fields, cross-device correlation, or external ownership/reputation checks, **when that missing evidence could change the verdict**. This is an exception to the usual rule that \`attention\` recommends a UniFi console action.
+
+Do not request deeper review merely because a finding is internal, an IPS alert, or a recheck. Straightforward blocked-only activity with a well-supported explanation should still close normally.`;
+
 export const RECHECKS = `## Rechecks and why_now
 
 A recheck (\`is_recheck\`) is a closed finding with new activity since its last decision. The question is **what changed and whether it matters**, not whether the original verdict was right.
@@ -229,6 +237,7 @@ export const VERDICT_CORE = [
   GUARDRAIL_RULES,
   RECOMMENDING_HEADING,
   RECOMMENDING_ACTIONS,
+  VERDICT_DEEPER_ANALYSIS,
   RECHECKS,
   USING_HISTORY,
   KNOWN_QUIRKS,
